@@ -4,6 +4,7 @@ from backend.core.llm import call_llm
 from backend.core.security import prepare_for_prompt, sanitize_text, redact_sensitive_identifiers, MAX_QUERY_CHARS, MAX_HISTORY_CHARS
 from backend.core.injection_scanner import scan as scan_injection
 from backend.core.prompts import CHAT_SYSTEM, CHAT_USER
+from backend.core.statute_crosswalk import crosswalk_answer
 from backend.v2.memory import format_history_for_llm, is_followup, get_memory
 from backend.v2.query_understanding import understand_query
 from backend.v2.smart_retriever import smart_retrieve, build_optimized_context
@@ -68,6 +69,18 @@ def chat_response(message: str, history: list[dict],
         # Known intents are labels only. They never trigger hard-coded legal
         # advice; every legal response must pass through retrieval.
         intent = _detect_intent(message)
+        # Official section correspondence tables are a deterministic citation
+        # source for explicit IPC/BNS or CrPC/BNSS mapping questions.
+        mapped = crosswalk_answer(message)
+        if mapped:
+            return {
+                "reply": mapped["analysis"],
+                "quick_card": None,
+                "needs_deep_advice": False,
+                "suggested_action": None,
+                "detected_intent": "statute_crosswalk",
+                "citations": mapped["citations"],
+            }
 
         # 2. Format history
         hist_text = format_history_for_llm(history, max_turns=4)

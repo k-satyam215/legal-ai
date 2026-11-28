@@ -34,6 +34,22 @@ CACHE_PREFIX   = "legal_advisor:"
 # fallback does. Deliberately does NOT share CACHE_PREFIX so it's excluded
 # from the `keys(CACHE_PREFIX + "*")` scans used by cache_stats/cache_clear.
 ORDER_KEY      = "legal_advisor_cache_order"
+_REDIS_SET_AND_TRIM = """
+local cache_key = ARGV[1]
+local ttl = tonumber(ARGV[2])
+local value = ARGV[3]
+local created_at = tonumber(ARGV[4])
+local max_size = tonumber(ARGV[5])
+redis.call('SETEX', cache_key, ttl, value)
+redis.call('ZADD', KEYS[1], created_at, cache_key)
+local overflow = redis.call('ZCARD', KEYS[1]) - max_size
+if overflow > 0 then
+  local oldest = redis.call('ZRANGE', KEYS[1], 0, overflow - 1)
+  for _, key in ipairs(oldest) do redis.call('DEL', key) end
+  if #oldest > 0 then redis.call('ZREM', KEYS[1], unpack(oldest)) end
+end
+return 1
+"""
 
 REDIS_HOST = os.getenv("REDIS_HOST", "localhost")
 REDIS_PORT = int(os.getenv("REDIS_PORT", 6379))
@@ -112,17 +128,19 @@ def cache_set(query: str, data: dict, case_type: str = "", ttl: int = DEFAULT_TT
     if r is not None:
         try:
             full_key = CACHE_PREFIX + k
-            r.setex(full_key, ttl, json.dumps(data))
-            # Record insertion order and trim down to MAX_CACHE_SIZE, oldest
-            # first — mirrors _mem_set's eviction so both backends behave the
-            # same way under sustained load, not just on happy-path reads.
-            r.zadd(ORDER_KEY, {full_key: time.time()})
-            overflow = r.zcard(ORDER_KEY) - MAX_CACHE_SIZE
-            if overflow > 0:
-                oldest = r.zrange(ORDER_KEY, 0, overflow - 1)
-                if oldest:
-                    r.delete(*oldest)
-                    r.zrem(ORDER_KEY, *oldest)
+            # Keep write + insertion-order tracking + eviction in one atomic
+            # Redis script. Separate commands can time out partway through,
+            # leaving an uncapped key that the in-memory fallback cannot see.
+            r.eval(
+                _REDIS_SET_AND_TRIM,
+                1,
+                ORDER_KEY,
+                full_key,
+                ttl,
+                json.dumps(data),
+                time.time(),
+                MAX_CACHE_SIZE,
+            )
             return
         except Exception as exc:
             logger.warning(f"[Cache] Redis SET failed ({exc}), using in-memory")

@@ -16,7 +16,7 @@ def render_citations(items: list[dict]) -> None:
     if not items:
         st.info("No source citations were attached. Treat this response as insufficiently grounded.")
         return
-    allowed_hosts = {"indiacode.nic.in", "indiankanoon.org"}
+    allowed_hosts = {"indiacode.nic.in", "indiankanoon.org", "ncrb.mha.gov.in", "cytrain.ncrb.gov.in"}
     with st.expander("📚 Retrieved sources — open and verify"):
         for item in items:
             title = item.get("law_name", "Source document")

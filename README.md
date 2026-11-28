@@ -132,6 +132,7 @@ curl -X POST http://localhost:8000/api/v2/chat \
 | Hybrid retrieval | FAISS dense + BM25 sparse, with a boost for chunks that carry statute section numbers |
 | Intent expansion | Hinglish issue terms improve retrieval queries; intent labels do not insert fixed legal claims |
 | Grounded answers | Legal authorities are constrained to retrieved passages and source references are returned |
+| Criminal-law crosswalk | Explicit IPC/BNS and CrPC/BNSS section mapping questions use the NCRB correspondence tables and cite the source; the table is marked “For Reference only” |
 | Chat | Multi-turn memory and follow-up detection with retrieval on each turn; missing evidence triggers abstention |
 | Response cache | Disabled by default because shared caching can retain legal facts; opt in only after a privacy/isolation review |
 | Languages | English, Hindi and Hinglish queries |
@@ -140,11 +141,20 @@ curl -X POST http://localhost:8000/api/v2/chat \
 
 Common phone, email, PAN/Aadhaar and labelled case/account references are masked before prompts. Names, exact addresses and unusual identifiers cannot be detected reliably, so the UI asks users to omit them. Notice name/address fields are kept local and inserted after generation; notice facts, requested relief and law references still go to the configured model provider. Groq is the default provider. Use a loopback Ollama/vLLM provider for local-only prompts. Shared response caching is off unless `ENABLE_RESPONSE_CACHE=true`; do not enable it for public multi-user use without tenant isolation and a privacy review.
 
-Groq remains the hosted default. For local experiments, serve a compatible model through Ollama or vLLM, then set `LLM_PROVIDER=ollama`, `LLM_MODEL=<served-model-name>`, and `LOCAL_LLM_BASE_URL=http://127.0.0.1:11434/v1` in `.env`. Keep inference bound to loopback. Fine-tuning is optional and trains response style from approved, citation-bearing examples; retrieval remains required at inference.
+Groq remains the hosted default. For local experiments, serve a compatible model through Ollama or vLLM, then set `LLM_PROVIDER=ollama`, `LLM_MODEL=<served-model-name>`, and `LOCAL_LLM_BASE_URL=http://127.0.0.1:11434/v1` in `.env`. Keep inference bound to loopback. `training/train_qlora.py` is a training script only: **no adapter has been trained or published**. It requires reviewed, citation-bearing examples and a compatible Linux GPU environment; the development machine used for this release has CPU-only PyTorch.
 
-The live `data_pipeline/evaluation/eval_v2.py` is an integration smoke check. Its eight examples, keyword-hit rate and required-field checks are not legal-accuracy evidence. See `data_pipeline/evaluation/QUALITY_EVAL.md` and `quality_eval.py` for manually annotated saved outputs, and `prepare_splits.py` for source-disjoint data splitting. The optional `training/train_qlora.py` accepts approved answers only. No generated legal corpus or fabricated benchmark results are bundled.
+The live `data_pipeline/evaluation/eval_v2.py` is an integration smoke check. Its eight examples, keyword-hit rate and required-field checks are not legal-accuracy evidence. See `data_pipeline/evaluation/QUALITY_EVAL.md` and `quality_eval.py` for manually annotated saved outputs, and `prepare_splits.py` for source-disjoint data splitting.
 
-For a credible report, compare base model, RAG, fine-tuned model and fine-tuned+RAG on the same frozen source-disjoint test set. Report human-reviewed correctness/completeness, citation support precision/recall, unsupported-claim rate, abstention behavior, latency, hardware, model/index hashes and reviewer agreement. Keyword match or an LLM judge alone cannot establish legal accuracy.
+`data_pipeline/evaluation/criminal_law_crosswalk_test_300.jsonl` is a 300-query, source-table-derived **section-crosswalk test set** (150 BNS↔IPC and 150 BNSS↔CrPC), [published on Hugging Face](https://huggingface.co/datasets/Satyam970/legal-ai-criminal-law-crosswalk). It tests lookup against NCRB tables only; it is not a general legal-accuracy benchmark. The source tables say “For Reference only,” and the rows are machine-extracted, not independently reviewed by an advocate. See the [dataset card](data_pipeline/evaluation/CROSSWALK_DATASET_CARD.md). The application now uses the same source-derived table for explicit mapping questions and attaches the NCRB citation.
+
+| Evaluation | Result |
+|---|---|
+| Automated repository suite | See current GitHub Actions run; tests use mocks for external model/index calls |
+| 300-query criminal-law crosswalk set | Generated from NCRB tables; crosswalk lookup unit tests run locally |
+| Base vs fine-tuned vs RAG vs fine-tuned+RAG | Not run; no adapter or independently reviewed legal Q&A test set exists |
+| Tokens/s, latency, and serving memory | Not measured on a representative GPU; do not claim a serving benchmark |
+
+Before claiming legal-accuracy results, obtain independent legal review, freeze a separate source-disjoint Q&A set, and report correctness/completeness, citation support, unsupported-claim rate, abstention, latency, hardware, model/index hashes, and reviewer agreement. Keyword match or an LLM judge alone cannot establish legal accuracy.
 
 ## Security
 

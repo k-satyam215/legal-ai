@@ -174,7 +174,7 @@ with tab_chat:
             hist_api = [{"role":m["role"],"content":m["content"]} for m in st.session_state.chat_hist[:-1]]
             with st.spinner("🤔 ..."):
                 res = chat_response(inp, hist_api, session_id=st.session_state.sid)
-            st.session_state.chat_hist.append({"role":"assistant","content":res["reply"],"qc":res.get("quick_card"),"nd":res.get("needs_deep_advice")})
+            st.session_state.chat_hist.append({"role":"assistant","content":res["reply"],"qc":res.get("quick_card"),"nd":res.get("needs_deep_advice"),"citations":res.get("citations",[])})
         st.rerun()
 
 # ══ TAB 2: QUICK ANALYSIS ════════════════════════════════════════════════════

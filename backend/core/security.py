@@ -25,6 +25,10 @@ MAX_CONTEXT_CHARS = 3000
 MAX_HISTORY_CHARS = 4000
 
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_EMAIL_RE = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I)
+_AADHAAR_RE = re.compile(r"(?<!\d)(?:\d{4}[ -]?){2}\d{4}(?!\d)")
+_PAN_RE = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b", re.I)
+_PHONE_RE = re.compile(r"(?<!\d)(?:\+?91[ -]?)?[6-9]\d{4}[ -]?\d{5}(?!\d)")
 
 
 def sanitize_text(text: str, max_chars: int = MAX_QUERY_CHARS) -> str:
@@ -55,6 +59,21 @@ def prepare_for_prompt(text: str, max_chars: int = MAX_QUERY_CHARS) -> str:
     """sanitize_text + neutralize_tags in one call — the standard way to get
     any external string ready to sit inside a tagged prompt slot."""
     return neutralize_tags(sanitize_text(text, max_chars))
+
+
+def redact_sensitive_identifiers(text: str) -> str:
+    """Mask common Indian personal identifiers before sending text to an LLM.
+
+    This is a best-effort layer, not a substitute for removing names, exact
+    addresses, case IDs or other sensitive facts from a prompt.
+    """
+    value = sanitize_text(text)
+    value = _EMAIL_RE.sub("[REDACTED EMAIL]", value)
+    value = _AADHAAR_RE.sub("[REDACTED ID]", value)
+    value = _PAN_RE.sub("[REDACTED ID]", value)
+    value = _PHONE_RE.sub("[REDACTED PHONE]", value)
+    value = re.sub(r"\b(account|a/c|case|complaint|fir)\s*(?:no\.?|number|id|#)\s*[:#-]?\s*[A-Z0-9/-]{5,}\b", r"\1 [REDACTED REFERENCE]", value, flags=re.I)
+    return value
 
 
 _INJECTION_SIGNS = re.compile(

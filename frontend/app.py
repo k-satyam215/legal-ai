@@ -1,6 +1,7 @@
 """AI Legal Advisor India — Streamlit Frontend v3"""
 import os, sys, tempfile, uuid
 from html import escape
+from urllib.parse import urlparse
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 import streamlit as st
 
@@ -9,12 +10,37 @@ def h(value) -> str:
     """Escape dynamic text before it is embedded in HTML-enabled markdown."""
     return escape(str(value or ""), quote=True)
 
+
+def render_citations(items: list[dict]) -> None:
+    """Show source metadata, linking only to the two ingested public domains."""
+    if not items:
+        st.info("No source citations were attached. Treat this response as insufficiently grounded.")
+        return
+    allowed_hosts = {"indiacode.nic.in", "indiankanoon.org"}
+    with st.expander("📚 Retrieved sources — open and verify"):
+        for item in items:
+            title = item.get("law_name", "Source document")
+            section = item.get("section", "")
+            label = f"{title}{', ' + section if section else ''}"
+            url = item.get("source_url", "")
+            parsed = urlparse(url)
+            host = (parsed.hostname or "").lower()
+            if parsed.scheme == "https" and (host in allowed_hosts or any(host.endswith("." + domain) for domain in allowed_hosts)):
+                st.markdown(f"[{h(label)}]({url})")
+            else:
+                st.write(label)
+                if url:
+                    st.caption(f"Unlinked source identifier: {h(url)}")
+            if item.get("document_date"):
+                st.caption(f"Document date: {h(item['document_date'])}")
+            if item.get("excerpt"):
+                st.caption(h(item["excerpt"]))
+
 st.set_page_config(page_title="AI Legal Advisor — India", page_icon="⚖️",
                    layout="wide", initial_sidebar_state="expanded")
 
 st.markdown("""<style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-html,body,[class*="css"]{font-family:'Inter',sans-serif;}
+html,body,[class*="css"]{font-family:Inter,system-ui,sans-serif;}
 .stApp{background:#0f1117;color:#e2e8f0;}
 section[data-testid="stSidebar"]{background:#1a1d27!important;border-right:1px solid #2d3748;}
 .card{background:#1a1d27;border:1px solid #2d3748;border-radius:12px;padding:18px;margin:8px 0;}
@@ -78,7 +104,7 @@ with st.sidebar:
     st.markdown("""<div style="text-align:center;padding:16px 0 8px">
     <div style="font-size:2.2em">⚖️</div>
     <div style="font-size:1.05em;font-weight:700;color:#90cdf4">AI Legal Advisor</div>
-    <div style="font-size:.73em;color:#718096">India • GPT-OSS-120B + RAG v3</div>
+    <div style="font-size:.73em;color:#718096">India • retrieval-grounded information</div>
     </div>""", unsafe_allow_html=True)
     st.divider()
     st.markdown("**💬 Quick Examples**")
@@ -95,7 +121,8 @@ with st.sidebar:
     st.divider()
     st.markdown("<div style='font-size:.7em;color:#4a5568;text-align:center'>⚠️ Informational only.</div>",unsafe_allow_html=True)
 
-st.markdown("<h1 style='margin-bottom:2px;color:#e2e8f0'>⚖️ AI Legal Advisor — India</h1><p style='color:#718096;margin-top:0;font-size:.88em'>Indian Law + RAG + GPT-OSS-120B • v3</p>",unsafe_allow_html=True)
+st.markdown("<h1 style='margin-bottom:2px;color:#e2e8f0'>⚖️ AI Legal Information — India</h1><p style='color:#718096;margin-top:0;font-size:.88em'>Retrieved sources • Hinglish support • educational prototype, not legal advice</p>",unsafe_allow_html=True)
+st.warning("Do not enter names, exact addresses, case IDs, account numbers or confidential facts. Common phone/email/ID patterns are masked automatically. With Groq selected, your redacted legal question is sent to Groq; set the local provider to keep prompts on your machine.")
 
 if not READY: st.error(f"⚠️ {ERR}"); st.stop()
 
@@ -105,7 +132,7 @@ tab_chat, tab_ask, tab_deep, tab_notice, tab_tl = st.tabs(["💬 Chat","🔍 Qui
 with tab_chat:
     st.markdown("""<div style='background:#1a2535;border:1px solid #2d3748;border-radius:8px;
     padding:10px 14px;margin-bottom:12px;font-size:.84em;color:#90cdf4'>
-    💡 Koi bhi legal problem batao — phone chori, deposit, salary, FIR, fraud sab handle hota hai
+    💡 Legal information ke liye sawal poochhein. Jawab tabhi diya jayega jab available corpus mein relevant source mile.
     </div>""", unsafe_allow_html=True)
 
     if not st.session_state.chat_hist:
@@ -118,6 +145,8 @@ with tab_chat:
                 css = "quick" if msg.get("qc") else "chat-b"
                 ic  = "📋" if msg.get("qc") else "⚖️"
                 st.markdown(f'<div class="{css}">{ic} {h(msg["content"])}</div><div class="clr"></div>',unsafe_allow_html=True)
+                if msg.get("citations"):
+                    render_citations(msg["citations"])
                 if msg.get("nd"):
                     st.markdown("<div style='clear:both;margin:0 0 4px 6px;font-size:.77em;color:#4299e1'>💡 Detailed analysis ke liye 'Deep Analysis' tab use karein</div>",unsafe_allow_html=True)
 
@@ -131,7 +160,7 @@ with tab_chat:
             hist_api = [{"role":m["role"],"content":m["content"]} for m in st.session_state.chat_hist[:-1]]
             with st.spinner("🤔 ..."):
                 res = chat_response(pend, hist_api, session_id=st.session_state.sid)
-            st.session_state.chat_hist.append({"role":"assistant","content":res["reply"],"qc":res.get("quick_card"),"nd":res.get("needs_deep_advice")})
+            st.session_state.chat_hist.append({"role":"assistant","content":res["reply"],"qc":res.get("quick_card"),"nd":res.get("needs_deep_advice"),"citations":res.get("citations",[])})
         st.rerun()
 
     inp = st.chat_input("Apna legal issue likho...")
@@ -152,7 +181,7 @@ with tab_chat:
 with tab_ask:
     st.markdown("""<div style='background:#1a2535;border:1px solid #2d3748;border-radius:8px;
     padding:10px 14px;margin-bottom:12px;font-size:.84em;color:#90cdf4'>
-    🔍 Fast legal analysis — exact laws, steps, strategy &lt;1200ms
+    🔍 Retrieved-source analysis — citations attached where available; verify applicability
     </div>""", unsafe_allow_html=True)
 
     if st.session_state.last_adv:
@@ -168,6 +197,7 @@ with tab_ask:
         if a.get("laws"):
             st.markdown("**⚖️ Laws**")
             st.markdown(" ".join(f'<span class="law-chip">{h(l)}</span>' for l in a["laws"]),unsafe_allow_html=True)
+        render_citations(a.get("citations", []))
         st.markdown(f'<div class="card" style="line-height:1.7">{h(a.get("analysis"))}</div>',unsafe_allow_html=True)
         st.markdown("**📌 Steps**")
         for i,s in enumerate(a.get("steps",[]),1):
@@ -222,6 +252,7 @@ with tab_deep:
         st.markdown(f'<div class="deep-card"><div style="font-size:.75em;color:#718096">PRIMARY LAW</div><div style="color:#90cdf4;font-weight:600">{h(d.get("primary_law"))}</div></div>',unsafe_allow_html=True)
         if d.get("laws"):
             st.markdown(" ".join(f'<span class="law-chip">{h(l)}</span>' for l in d["laws"]),unsafe_allow_html=True)
+        render_citations(d.get("citations", []))
         st.markdown(f'<div class="deep-card"><div style="font-size:.75em;color:#718096">⚖️ LEGAL INTERPRETATION</div><div style="line-height:1.7;margin-top:6px">{h(d.get("legal_interpretation"))}</div></div>',unsafe_allow_html=True)
         sa = d.get("scenario_analysis",{})
         if sa:
@@ -249,6 +280,7 @@ with tab_deep:
 # ══ TAB 4: NOTICE ═══════════════════════════════════════════════════════════
 with tab_notice:
     st.markdown("### 📄 Legal Notice Generator")
+    st.warning("Name and address fields are inserted locally and are not sent to the model. Facts, requested relief and any law text are sent to your configured model provider. Remove identifying details and have the draft reviewed by a qualified lawyer before sending.")
     adv   = st.session_state.last_adv or st.session_state.last_deep
     _map  = {"rent":"deposit_refund","consumer":"consumer_complaint","employment":"employment_termination"}
     _typs = ["deposit_refund","eviction","consumer_complaint","employment_termination","general"]
@@ -264,8 +296,8 @@ with tab_notice:
         relief  = st.text_input("Relief (e.g. ₹50,000 refund)")
     facts   = st.text_area("Key Facts", height=85, placeholder="Vacated flat 1-Jan-2025. Deposit ₹50,000. Not returned despite 3 months.")
     laws_opts = (adv.get("laws",[]) if adv else []) or []
-    law_ref = st.selectbox("Law", laws_opts + ["Custom..."]) if laws_opts else st.text_input("Applicable Law")
-    if law_ref == "Custom...": law_ref = st.text_input("Enter law:", placeholder="Transfer of Property Act, 1882, Section 108")
+    law_ref = st.selectbox("Law (verify before use)", laws_opts + ["Custom..."]) if laws_opts else st.text_input("Law reference (unverified)")
+    if law_ref == "Custom...": law_ref = st.text_input("Enter a law reference you have checked")
     gpdf    = st.checkbox("Generate PDF")
     if st.button("⚡ Generate Notice", type="primary"):
         if not all([sname,saddr,rname,raddr,facts,relief]):
@@ -290,28 +322,9 @@ with tab_notice:
 
 # ══ TAB 5: TIMELINE ══════════════════════════════════════════════════════════
 with tab_tl:
-    st.markdown("### 📅 Legal Action Timeline")
-    adv    = st.session_state.last_adv or st.session_state.last_deep
-    ctypes = ["rent","consumer","criminal","employment","general"]
-    ttype  = st.selectbox("Case Type", ctypes, index=ctypes.index(adv.get("case_type","general")) if adv else 0)
-    tfacts = st.text_area("Facts", value=adv.get("analysis","")[:180] if adv else "", height=70)
-    tout   = st.text_input("Desired Outcome", placeholder="Full deposit refund + 9% interest")
-    if st.button("📅 Generate Timeline", type="primary"):
-        if not tfacts or not tout: st.warning("Fill facts and outcome.")
-        else:
-            ok, retry = _rate_guard()
-            if not ok:
-                st.warning(f"⏳ Thoda ruk jao, bahut jaldi-jaldi requests bhej rahe ho. {retry} second baad phir try karo.")
-            else:
-                with st.spinner("Generating..."):
-                    try:
-                        ms = gen_timeline(ttype, tfacts, tout)
-                        for m in ms:
-                            badge = "🔴" if m.get("is_critical") else "⚪"
-                            with st.expander(f"{badge} Day {m.get('estimated_days_from_start','?')} — {m.get('phase','')} → {m.get('title','')}"):
-                                st.write(m.get("description",""))
-                                if m.get("escalation_path"): st.markdown(f"**🔀 If fails:** {m['escalation_path']}")
-                        import pandas as pd
-                        df = pd.DataFrame([{"Step":m.get("title","")[:28],"Day":m.get("estimated_days_from_start",0)} for m in ms])
-                        if not df.empty: st.bar_chart(df.set_index("Step")["Day"])
-                    except Exception as e: st.error(f"Error: {e}")
+    st.markdown("### 🗂️ Case Preparation Checklist")
+    st.info("This organizes records and verification tasks. It does not estimate legal deadlines, hearings or court timelines.")
+    if st.button("Show checklist", type="primary"):
+        for item in gen_timeline("general", "", ""):
+            with st.expander(f"{item['phase']} — {item['title']}"):
+                st.write(item["description"])

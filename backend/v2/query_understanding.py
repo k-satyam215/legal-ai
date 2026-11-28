@@ -1,77 +1,65 @@
-"""
-query_understanding.py — Intent-aware query expansion v3.
-
-Fixes ChatGPT gap: "phone lost" → ["mobile theft IPC 379", "FIR CrPC 154"]
-Also extracts law sections directly from query text.
-"""
+"""Intent-aware retrieval expansion with statute references only when user-specified."""
 import re
 from dataclasses import dataclass
 
 # ─── Precise intent expansion ─────────────────────────────────────────────────
 _INTENT_MAP: dict[str, list[str]] = {
-    # Criminal
-    "lost":        ["lost property police complaint CrPC 154 FIR procedure found property"],
-    "kho":         ["lost property police complaint CrPC 154 FIR procedure found property"],
-    "stolen":      ["theft FIR IPC 379 BNS 303 CrPC 154 stolen property police complaint"],
-    "chori":       ["theft FIR IPC 379 BNS 303 CrPC 154 police complaint"],
-    "fraud":       ["cheating fraud IPC 420 BNS 318 FIR criminal complaint"],
-    "scam":        ["fraud cheating IPC 420 BNS 318 cyber crime IT Act 66D FIR"],
-    "threat":      ["criminal intimidation IPC 506 BNS police complaint"],
-    "cheat":       ["cheating IPC 420 BNS 318 FIR criminal complaint"],
-    "fake":        ["fraud misrepresentation IPC 420 BNS 318 cheating"],
-    "cyber":       ["cyber crime IT Act 66 66C 66D online fraud FIR cybercrime.gov.in"],
-    "hack":        ["hacking IT Act 66 unauthorized access cyber crime FIR"],
-    "harass":      ["harassment IPC 354 506 BNS stalking cyber harassment"],
-    "blackmail":   ["extortion IPC 383 384 BNS criminal complaint FIR"],
-    "arrest":      ["arrest CrPC 41 anticipatory bail CrPC 438 BNSS 482 rights"],
-    "bail":        ["bail application CrPC 436 437 438 BNSS anticipatory bail sessions court"],
-
-    # Rent / Property
-    "deposit":     ["security deposit refund TPA Section 108 tenant landlord"],
-    "rent":        ["rent agreement tenant landlord Transfer of Property Act 1882"],
-    "evict":       ["eviction illegal TPA Section 108 tenant rights rent control"],
-    "landlord":    ["landlord tenant dispute TPA Section 108 rent control act"],
-    "flat":        ["tenant landlord flat rent agreement deposit TPA"],
-    "bijli":       ["illegal electricity disconnection TPA Section 108 landlord tenant"],
-
-    # Consumer
-    "phone":       ["mobile phone consumer complaint Consumer Protection Act 2019 Section 35 DCDRC"],
-    "product":     ["defective product consumer forum DCDRC Section 35 Consumer Protection Act 2019"],
-    "refund":      ["refund consumer complaint Consumer Protection Act 2019 deficiency service"],
-    "amazon":      ["ecommerce consumer complaint Consumer Protection E-Commerce Rules 2020"],
-    "flipkart":    ["ecommerce consumer complaint Consumer Protection Rules 2020"],
-    "delivery":    ["delivery failure consumer complaint deficiency service Consumer Protection Act"],
-    "warranty":    ["warranty replacement Consumer Protection Act 2019 deficiency"],
-    "defective":   ["defective goods Consumer Protection Act 2019 Section 35 DCDRC"],
-
-    # Employment
-    "fired":       ["wrongful termination Industrial Disputes Act Section 25F retrenchment compensation"],
-    "salary":      ["unpaid salary Payment of Wages Act Section 4 15 labour court"],
-    "job":         ["employment dispute labour court Industrial Disputes Act 1947"],
-    "pf":          ["provident fund EPF Act EPFO employer contribution complaint"],
-    "resign":      ["resignation notice period employment contract breach"],
-    "layoff":      ["retrenchment Industrial Disputes Act 25F 25N compensation"],
-    "naukri":      ["employment termination Industrial Disputes Act labour court"],
-
-    # General
-    "noise":       ["noise nuisance IPC 268 public nuisance CrPC 133 Section complaint"],
-    "water":       ["water supply municipality consumer forum Public Premises Act"],
-    "society":     ["housing society RWA dispute Apartment Ownership Act consumer forum"],
-    "documents":   ["document recovery civil court injunction specific relief CPC"],
-    "money":       ["money recovery civil suit CPC Order 37 Limitation Act 3 years"],
-    "divorce":     ["divorce Hindu Marriage Act Section 13 mutual consent 13B"],
-    "property":    ["property dispute TPA civil suit injunction CPC"],
-    "accident":    ["motor accident MACT Motor Vehicles Act insurance claim FIR"],
-    "medical":     ["medical negligence consumer forum Consumer Protection Act 2019"],
-    "loan":        ["loan recovery SARFAESI Act DRT debt recovery tribunal"],
+    # Expand the issue in ordinary language. Do not inject statute numbers:
+    # applicability depends on date, jurisdiction and facts.
+    "lost": ["lost property missing mobile police report device block CEIR"],
+    "kho": ["lost property missing mobile police report device block CEIR"],
+    "stolen": ["theft stolen property police report investigation"],
+    "chori": ["theft stolen property police report investigation"],
+    "fraud": ["deception financial loss complaint evidence"],
+    "scam": ["online scam fraud cybercrime complaint evidence"],
+    "threat": ["threat personal safety police complaint"],
+    "cheat": ["deception fraud money dispute evidence"],
+    "fake": ["false representation fraud recruitment complaint"],
+    "cyber": ["online account cybercrime financial fraud reporting"],
+    "hack": ["unauthorized access digital account cybercrime complaint"],
+    "harass": ["harassment safety complaint workplace or online"],
+    "blackmail": ["blackmail extortion threat complaint evidence"],
+    "arrest": ["arrest process police custody rights legal assistance"],
+    "bail": ["bail application process court police case"],
+    "deposit": ["security deposit return tenancy agreement deductions landlord tenant"],
+    "rent": ["rent agreement tenancy landlord tenant"],
+    "evict": ["eviction tenancy termination notice state rent control process"],
+    "landlord": ["landlord tenant dispute rent agreement deposit possession"],
+    "flat": ["flat tenancy rent agreement deposit possession"],
+    "bijli": ["electricity disconnection utility landlord tenant safety"],
+    "phone": ["mobile phone lost stolen defective product consumer issue"],
+    "product": ["defective goods replacement refund consumer complaint"],
+    "refund": ["refund consumer complaint service deficiency"],
+    "amazon": ["ecommerce order consumer complaint refund replacement"],
+    "flipkart": ["ecommerce order consumer complaint refund replacement"],
+    "delivery": ["delivery failure consumer complaint order"],
+    "warranty": ["warranty defective product replacement repair"],
+    "defective": ["defective goods consumer complaint repair replacement refund"],
+    "fired": ["employment termination worker classification notice"],
+    "salary": ["unpaid salary wages employment type payroll complaint"],
+    "job": ["employment dispute worker classification contract"],
+    "pf": ["provident fund employer contribution EPFO complaint"],
+    "resign": ["resignation notice period employment contract"],
+    "layoff": ["employment layoff retrenchment classification notice"],
+    "naukri": ["employment termination workplace contract"],
+    "noise": ["noise nuisance public complaint local rules"],
+    "water": ["water supply municipal service complaint"],
+    "society": ["housing society apartment ownership resident dispute"],
+    "documents": ["documents evidence contract receipts communications"],
+    "money": ["money recovery civil claim agreement evidence"],
+    "divorce": ["family law divorce marriage jurisdiction"],
+    "property": ["property title possession tenancy civil dispute"],
+    "accident": ["motor accident insurance claim police report"],
+    "medical": ["medical treatment service complaint records"],
+    "loan": ["loan repayment lender recovery account statement"],
 }
 
 _ANCHORS: dict[str, str] = {
-    "rent":       "Transfer of Property Act 1882 Section 108 tenant landlord deposit eviction",
-    "consumer":   "Consumer Protection Act 2019 Section 35 deficiency service DCDRC forum",
-    "criminal":   "IPC BNS FIR CrPC BNSS police complaint cheating theft fraud",
-    "employment": "Industrial Disputes Act Section 25F Payment of Wages Act labour court",
-    "general":    "Code of Civil Procedure 1908 Limitation Act legal notice civil suit",
+    "rent": "rental agreement tenant landlord deposit termination possession",
+    "consumer": "consumer complaint defective goods refund service issue commission",
+    "criminal": "criminal complaint police process investigation theft fraud cybercrime",
+    "employment": "employment relationship wages termination worker classification",
+    "general": "civil procedure legal remedy jurisdiction limitation",
 }
 
 _NOISE = {"please","hello","hi","kindly","sir","madam","actually","basically",
@@ -82,7 +70,7 @@ _NOISE = {"please","hello","hi","kindly","sir","madam","actually","basically",
 _AMOUNT_RE  = re.compile(r"(?:rs\.?|rupees?|₹)\s*([\d,]+)", re.I)
 _SECTION_RE = re.compile(r"section\s+(\d+[\w.-]*)", re.I)
 _ACT_RE     = re.compile(r"([A-Z][a-zA-Z\s]+(?:Act|Code),\s*\d{4})")
-_IPC_RE     = re.compile(r"\b(?:ipc|bns|bnss|crpc)\s*(\d+[\w.-]*)", re.I)
+_LAW_SECTION_RE = re.compile(r"\b(IPC|BNS|BNSS|CrPC)\s*(?:section\s*)?(\d+[\w.-]*)", re.I)
 
 
 @dataclass
@@ -105,8 +93,8 @@ def _extract_entities(text: str) -> dict:
         e["sections"] = s
     if ac := _ACT_RE.findall(text):
         e["acts"] = ac
-    if i := _IPC_RE.findall(text):
-        e["ipc_sections"] = i
+    if refs := _LAW_SECTION_RE.findall(text):
+        e["law_section_refs"] = [(law.upper(), section) for law, section in refs]
     return e
 
 
@@ -129,8 +117,8 @@ def _build_primary(cleaned: str, case_type: str,
     parts = [cleaned]
     if "sections" in entities:
         parts.append("section " + " ".join(entities["sections"]))
-    if "ipc_sections" in entities:
-        parts.append("IPC " + " IPC ".join(entities["ipc_sections"]))
+    if "law_section_refs" in entities:
+        parts.extend(f"{law} Section {section}" for law, section in entities["law_section_refs"])
     if "acts" in entities:
         parts.extend(entities["acts"])
     # Specific intent expansion takes priority over generic category anchor —

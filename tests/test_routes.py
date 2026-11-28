@@ -78,11 +78,11 @@ class TestDeepAskEndpoint:
 
 
 class TestChatEndpoint:
-    def test_chat_quick_card_response(self, app_client):
+    def test_chat_known_intent_is_not_a_static_quick_card(self, app_client):
         resp = app_client.post("/api/v2/chat", json={"message": "mera phone kho gaya"})
         assert resp.status_code == 200
         data = resp.json()
-        assert data["quick_card"] == "phone_lost"
+        assert data["quick_card"] is None
         assert data["detected_intent"] == "phone_lost"
 
     def test_chat_llm_path_response(self, app_client):
@@ -98,7 +98,7 @@ class TestChatEndpoint:
             "message": "aur kya documents chahiye",
             "history": [
                 {"role": "user", "content": "mera phone chori ho gaya"},
-                {"role": "assistant", "content": "FIR file karo IPC 379 ke under"},
+                {"role": "assistant", "content": "Police report ke liye official process verify karein."},
             ],
         })
         assert resp.status_code == 200
@@ -182,11 +182,7 @@ class TestTimelineEndpoint:
         assert "milestones" in data
         assert isinstance(data["milestones"], list)
 
-    def test_timeline_falls_back_on_llm_error(self, app_client, monkeypatch):
-        def boom(*a, **k):
-            raise RuntimeError("LLM down")
-        monkeypatch.setattr("backend.services.timeline_generator.call_llm", boom)
-
+    def test_timeline_is_generic_and_does_not_estimate_deadlines(self, app_client, mock_llm):
         resp = app_client.post("/api/v2/timeline", json={
             "case_type": "rent",
             "facts": "Deposit not refunded for 3 months",
@@ -194,8 +190,9 @@ class TestTimelineEndpoint:
         })
         assert resp.status_code == 200
         data = resp.json()
-        assert len(data["milestones"]) > 0
-        assert data["milestones"][0]["phase"] == "Pre-Litigation"
+        assert len(data["milestones"]) == 4
+        assert all(item["estimated_days_from_start"] is None for item in data["milestones"])
+        assert not mock_llm["core"].called
 
 
 class TestResponseHeaders:

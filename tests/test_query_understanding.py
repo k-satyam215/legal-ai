@@ -16,10 +16,10 @@ class TestExtractEntities:
         assert "sections" in e
         assert "108" in e["sections"]
 
-    def test_extracts_ipc_section(self):
+    def test_extracts_only_explicit_statute_section_reference(self):
         e = _extract_entities("FIR under IPC 379 for theft")
-        assert "ipc_sections" in e
-        assert "379" in e["ipc_sections"]
+        assert "law_section_refs" in e
+        assert ("IPC", "379") in e["law_section_refs"]
 
     def test_extracts_act_name(self):
         e = _extract_entities("My case falls under Consumer Protection Act, 2019")
@@ -46,7 +46,8 @@ class TestExpandIntent:
     def test_lost_triggers_expansion(self):
         expansions = _expand_intent("mera phone kho gaya hai")
         assert len(expansions) > 0
-        assert any("CrPC" in e or "154" in e for e in expansions)
+        assert any("police report" in e for e in expansions)
+        assert all("CrPC" not in e and "154" not in e for e in expansions)
 
     def test_stolen_triggers_theft_expansion(self):
         expansions = _expand_intent("mera phone chori ho gaya")
@@ -81,7 +82,7 @@ class TestUnderstandQuery:
 
     def test_primary_query_includes_anchor_for_known_case_type(self):
         ctx = understand_query("deposit wapas nahi mil raha", case_type="rent")
-        assert "Transfer of Property Act" in ctx.primary_query
+        assert "tenant landlord" in ctx.primary_query
 
     def test_metadata_filters_set_category(self):
         ctx = understand_query("deposit issue", case_type="rent")
@@ -93,4 +94,4 @@ class TestUnderstandQuery:
 
     def test_entities_extracted_into_context(self):
         ctx = understand_query("FIR under IPC 379 file karna hai", case_type="criminal")
-        assert "ipc_sections" in ctx.entities
+        assert ("IPC", "379") in ctx.entities["law_section_refs"]

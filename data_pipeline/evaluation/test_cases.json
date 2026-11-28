@@ -3,7 +3,8 @@
     "id": "TC001",
     "query": "Landlord is not returning my security deposit of 50000 rupees after 2 months of vacating the flat",
     "expected_case_type": "rent",
-    "expected_law_keywords": ["Transfer of Property", "Section 108", "deposit"],
+    "expected_law_keywords": ["deposit"],
+    "note": "Smoke-test label only; rent-deposit rules can be state- and agreement-specific.",
     "expected_risk_level": "medium",
     "expected_notice_applicable": true,
     "min_steps": 2
@@ -21,16 +22,18 @@
     "id": "TC003",
     "query": "I was fired from my job without any notice or severance pay after 5 years of service",
     "expected_case_type": "employment",
-    "expected_law_keywords": ["Industrial Disputes", "retrenchment", "Section 25F"],
+    "expected_law_keywords": ["employment", "termination"],
+    "note": "Smoke-test label only; determine worker classification, state, and incident date before naming a statute.",
     "expected_risk_level": "medium",
     "expected_notice_applicable": true,
     "min_steps": 2
   },
   {
     "id": "TC004",
-    "query": "Someone cheated me of 2 lakh rupees by promising fake job abroad",
+    "query": "In 2025 someone cheated me of 2 lakh rupees by promising a fake job abroad",
     "expected_case_type": "criminal",
-    "expected_law_keywords": ["IPC", "BNS", "cheating", "fraud", "Section"],
+    "expected_law_keywords": ["Bharatiya Nyaya Sanhita", "BNS", "cheating"],
+    "note": "Smoke-test label only; validate act-date and transition issues against primary sources.",
     "expected_risk_level": "high",
     "expected_notice_applicable": false,
     "min_steps": 2
@@ -57,7 +60,8 @@
     "id": "TC007",
     "query": "Landlord is threatening to cut electricity if I don't vacate immediately",
     "expected_case_type": "rent",
-    "expected_law_keywords": ["Transfer of Property", "eviction"],
+    "expected_law_keywords": ["eviction"],
+    "note": "State/UT and agreement details are required for a reliable tenancy analysis.",
     "expected_risk_level": "high",
     "expected_notice_applicable": true,
     "min_steps": 2
@@ -66,7 +70,8 @@
     "id": "TC008",
     "query": "Company has not paid my salary for last 3 months",
     "expected_case_type": "employment",
-    "expected_law_keywords": ["Payment of Wages", "salary"],
+    "expected_law_keywords": ["salary", "wages"],
+    "note": "Smoke-test label only; confirm current law, worker classification, and state before citing an Act.",
     "expected_risk_level": "medium",
     "expected_notice_applicable": true,
     "min_steps": 2

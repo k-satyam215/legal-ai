@@ -14,9 +14,9 @@ pinned: false
 ![Python](https://img.shields.io/badge/python-3.11-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-**Stack:** FastAPI · FAISS + BM25 hybrid retrieval · Groq (`openai/gpt-oss-120b`) · LLM Guard · Redis (optional) · Streamlit
+**Stack:** FastAPI · FAISS + BM25 hybrid retrieval · Groq (default) or local Ollama/vLLM · LLM Guard · Redis (optional) · Streamlit
 
-A security-conscious RAG legal assistant for Indian law: citation-grounded answers, Hindi/Hinglish-aware intent handling, multi-turn chat memory, legal notice and timeline generation, and layered prompt-injection defenses.
+A source-grounded legal-information prototype for Indian law: Hindi/Hinglish-aware intent handling, multi-turn chat memory, local name/address insertion for notice drafts, a case-preparation checklist, and layered prompt-injection defenses. Legal responses require retrieved context and expose source references; an intent label is not legal authority.
 
 > Informational tool only — not a substitute for advice from a qualified advocate.
 
@@ -35,10 +35,12 @@ FastAPI  ── middleware: body-size cap → rate limit → security headers
         ▼
 classifier_v2 ─► smart_retriever (FAISS dense + BM25 sparse, section-preferring re-rank)
         │
-        ▼
-legal_advisor_v2 / chat_engine ─► Groq LLM (tagged prompts, strict JSON) ─► response
+        ├─ no retrieved evidence ─► abstain
         │
-        └─ Redis TTL cache (falls back to in-memory)
+        ▼
+legal_advisor_v2 / chat_engine ─► Groq or local OpenAI-compatible LLM ─► answer + retrieved sources
+        │
+        └─ response cache disabled by default (optional opt-in)
 ```
 
 ## Folder structure
@@ -49,10 +51,10 @@ legal-ai/
 ├── backend/
 │   ├── api/                     routes.py, schemas.py
 │   ├── core/
-│   │   ├── cache.py             Redis TTL cache with in-memory fallback
+│   │   ├── cache.py             optional Redis/in-memory response cache
 │   │   ├── config.py
 │   │   ├── injection_scanner.py LLM Guard (DeBERTa) prompt-injection scanner, fail-open
-│   │   ├── llm.py               Groq client with retries
+│   │   ├── llm.py               Groq or local OpenAI-compatible client
 │   │   ├── prompts.py           Strict, tag-delimited prompts
 │   │   ├── rate_limit.py        In-memory sliding-window limiter
 │   │   └── security.py          Sanitization, tag neutralization, regex heuristic
@@ -107,12 +109,12 @@ CI (GitHub Actions) runs ruff, the test suite with coverage, and Docker image bu
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/api/v2/ask` | Legal Q&A (strict JSON, cached) |
+| POST | `/api/v2/ask` | Source-grounded legal information; abstains when evidence is missing |
 | POST | `/api/v2/deep-ask` | Deep analysis with scenarios and strategy |
-| POST | `/api/v2/chat` | Multi-turn chat with quick-reference cards and memory |
+| POST | `/api/v2/chat` | Multi-turn chat with retrieval and session memory |
 | POST | `/api/v2/classify-case` | Classify a query into a case type |
 | POST | `/api/v2/generate-notice` | Legal notice text (optional PDF) |
-| POST | `/api/v2/timeline` | Case timeline milestones |
+| POST | `/api/v2/timeline` | General case-preparation checklist without estimated legal deadlines |
 | GET | `/health` | FAISS, cache, memory and rate-limit status |
 | GET | `/metrics` | Request counters |
 | GET | `/docs` | Swagger UI |
@@ -128,11 +130,21 @@ curl -X POST http://localhost:8000/api/v2/chat \
 | Feature | Detail |
 |---|---|
 | Hybrid retrieval | FAISS dense + BM25 sparse, with a boost for chunks that carry statute section numbers |
-| Intent expansion | "phone lost" → IPC 379, CrPC 154, CEIR portal |
-| Grounded answers | Citations come only from retrieved documents; strict JSON output |
-| Chat | Multi-turn memory, follow-up detection, instant quick-reference cards for common issues |
-| Caching | Redis TTL cache (1 hr) with in-memory fallback; cached repeat queries return in tens of ms |
+| Intent expansion | Hinglish issue terms improve retrieval queries; intent labels do not insert fixed legal claims |
+| Grounded answers | Legal authorities are constrained to retrieved passages and source references are returned |
+| Chat | Multi-turn memory and follow-up detection with retrieval on each turn; missing evidence triggers abstention |
+| Response cache | Disabled by default because shared caching can retain legal facts; opt in only after a privacy/isolation review |
 | Languages | English, Hindi and Hinglish queries |
+
+## Privacy, local model, fine-tuning and quality evaluation
+
+Common phone, email, PAN/Aadhaar and labelled case/account references are masked before prompts. Names, exact addresses and unusual identifiers cannot be detected reliably, so the UI asks users to omit them. Notice name/address fields are kept local and inserted after generation; notice facts, requested relief and law references still go to the configured model provider. Groq is the default provider. Use a loopback Ollama/vLLM provider for local-only prompts. Shared response caching is off unless `ENABLE_RESPONSE_CACHE=true`; do not enable it for public multi-user use without tenant isolation and a privacy review.
+
+Groq remains the hosted default. For local experiments, serve a compatible model through Ollama or vLLM, then set `LLM_PROVIDER=ollama`, `LLM_MODEL=<served-model-name>`, and `LOCAL_LLM_BASE_URL=http://127.0.0.1:11434/v1` in `.env`. Keep inference bound to loopback. Fine-tuning is optional and trains response style from approved, citation-bearing examples; retrieval remains required at inference.
+
+The live `data_pipeline/evaluation/eval_v2.py` is an integration smoke check. Its eight examples, keyword-hit rate and required-field checks are not legal-accuracy evidence. See `data_pipeline/evaluation/QUALITY_EVAL.md` and `quality_eval.py` for manually annotated saved outputs, and `prepare_splits.py` for source-disjoint data splitting. The optional `training/train_qlora.py` accepts approved answers only. No generated legal corpus or fabricated benchmark results are bundled.
+
+For a credible report, compare base model, RAG, fine-tuned model and fine-tuned+RAG on the same frozen source-disjoint test set. Report human-reviewed correctness/completeness, citation support precision/recall, unsupported-claim rate, abstention behavior, latency, hardware, model/index hashes and reviewer agreement. Keyword match or an LLM judge alone cannot establish legal accuracy.
 
 ## Security
 
@@ -156,3 +168,5 @@ curl -X POST http://localhost:8000/api/v2/chat \
 - Rate limiting is per-process and in-memory. Behind several replicas each worker limits independently; back it with Redis for a multi-instance deployment.
 - The limiter keys on the first `X-Forwarded-For` entry, which a client can set. Deploy behind a trusted proxy that overwrites the header, or switch to the last entry added by your proxy.
 - ML injection detection is probabilistic; it reduces risk but is not a guarantee. It is one layer, not the only one.
+- Corpus coverage, amendments, state-specific rules, source licensing and qualified review remain operational responsibilities. A source URL alone does not establish that a passage is current or applicable.
+- The eight-example smoke suite is too small to support legal-correctness claims. Maintain a separately reviewed frozen benchmark before making performance claims.

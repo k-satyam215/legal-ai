@@ -1,6 +1,5 @@
-"""Tests for backend.v2.chat_engine — quick cards, intent detection, LLM chat path."""
-import pytest
-from backend.v2.chat_engine import chat_response, _detect_intent, _QUICK_CARDS, _INTENTS
+"""Tests for backend.v2.chat_engine — retrieval-grounded chat and intent labels."""
+from backend.v2.chat_engine import chat_response, _detect_intent
 
 
 class TestDetectIntent:
@@ -34,42 +33,26 @@ class TestDetectIntent:
     def test_no_intent_returns_none(self):
         assert _detect_intent("xyz random text with no signal words") is None
 
-    def test_all_quick_card_intents_have_cards(self):
-        for intent, _ in _INTENTS:
-            assert intent in _QUICK_CARDS
-
-
-class TestQuickCards:
-    def test_all_cards_non_empty_strings(self):
-        for intent, card in _QUICK_CARDS.items():
-            assert isinstance(card, str)
-            assert len(card) > 20
-
-    def test_phone_lost_card_mentions_crpc(self):
-        assert "CrPC" in _QUICK_CARDS["phone_lost"]
-
-    def test_phone_stolen_card_mentions_ipc_379(self):
-        assert "379" in _QUICK_CARDS["phone_stolen"]
-
-
 class TestChatResponse:
-    def test_quick_card_returned_for_known_intent(self):
+    def test_known_intent_is_label_not_static_legal_answer(self, mock_llm, mock_retriever_rent):
         result = chat_response("mera phone kho gaya", [])
-        assert result["quick_card"] == "phone_lost"
-        assert result["needs_deep_advice"] is True
+        assert result["quick_card"] is None
         assert result["detected_intent"] == "phone_lost"
+        assert mock_llm["chat"].called
 
-    def test_quick_card_reply_matches_card_text(self):
+    def test_phone_stolen_uses_retrieved_context(self, mock_llm, mock_retriever_rent):
         result = chat_response("mera phone chori ho gaya", [])
-        assert result["reply"] == _QUICK_CARDS["phone_stolen"]
+        assert result["quick_card"] is None
+        assert result["detected_intent"] == "phone_stolen"
+        assert mock_llm["chat"].called
 
-    def test_llm_path_for_unmatched_intent(self, mock_llm):
+    def test_llm_path_for_unmatched_intent(self, mock_llm, mock_retriever_rent):
         result = chat_response("kya mujhe vakil ki zaroorat padegi is case me", [])
         assert result["quick_card"] is None
         assert isinstance(result["reply"], str)
         assert len(result["reply"]) > 0
 
-    def test_llm_exception_returns_safe_error_message(self, monkeypatch):
+    def test_llm_exception_returns_safe_error_message(self, monkeypatch, mock_retriever_rent):
         def boom(*a, **k):
             raise RuntimeError("LLM down")
         monkeypatch.setattr("backend.v2.chat_engine.call_llm", boom)
@@ -78,10 +61,10 @@ class TestChatResponse:
         assert "technical error" in result["reply"].lower()
         assert result["needs_deep_advice"] is False
 
-    def test_needs_deep_advice_for_legal_keywords(self, mock_llm):
+    def test_needs_deep_advice_for_legal_keywords(self, mock_llm, mock_retriever_rent):
         result = chat_response("Is case me konsi section lagti hai aur court me kya hoga", [])
         assert result["needs_deep_advice"] is True
 
-    def test_response_has_all_required_keys(self, mock_llm):
+    def test_response_has_all_required_keys(self, mock_llm, mock_retriever_rent):
         result = chat_response("kuch general sawal hai is bare me detail me batao please", [])
-        assert set(result.keys()) == {"reply", "quick_card", "needs_deep_advice", "suggested_action", "detected_intent"}
+        assert set(result.keys()) == {"reply", "quick_card", "needs_deep_advice", "suggested_action", "detected_intent", "citations"}

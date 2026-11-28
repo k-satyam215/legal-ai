@@ -1,0 +1,9 @@
+# Install on Linux/Kaggle/Colab with CUDA; pin exact versions in each experiment lockfile.
+accelerate>=0.34
+bitsandbytes>=0.44
+datasets>=3.0
+peft>=0.13
+torch>=2.4
+transformers>=4.45
+trl>=0.11
+PyYAML>=6.0

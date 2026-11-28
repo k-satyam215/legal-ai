@@ -86,7 +86,7 @@ def smart_retrieve(ctx: QueryContext, final_k: int = FINAL_TOP_K) -> list[dict]:
         d["final_score"] = W_FAISS*d.get("score_norm",0) + W_TFIDF*min(tf*10,1.0) + W_META*max(min(mb+0.5,1.0),0.0)
     docs.sort(key=lambda d: d["final_score"], reverse=True)
     result = _mmr(docs, final_k)
-    logger.info(f"[Retriever] '{ctx.original[:40]}' → {len(result)} docs {(time.perf_counter()-t0)*1000:.0f}ms")
+    logger.info(f"[Retriever] {len(result)} documents retrieved in {(time.perf_counter()-t0)*1000:.0f}ms")
     return result
 
 def build_optimized_context(docs: list[dict], max_chars: int = MAX_CONTEXT) -> str:

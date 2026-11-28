@@ -1,0 +1,15 @@
+# Starting point only. Verify the model card/license and available GPU memory.
+base_model: Qwen/Qwen2.5-1.5B-Instruct
+max_seq_length: 2048
+load_in_4bit: true
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.05
+learning_rate: 0.0002
+epochs: 2
+per_device_train_batch_size: 2
+gradient_accumulation_steps: 8
+seed: 41
+train_file: training/data/train.jsonl
+validation_file: training/data/validation.jsonl
+output_dir: artifacts/legal-ai-qlora

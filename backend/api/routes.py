@@ -5,6 +5,7 @@ from backend.v2.router_v2 import route_query_v2, route_deep_analysis
 from backend.v2.classifier_v2 import classify_query_v2
 from backend.v2.chat_engine import chat_response
 from backend.core.injection_scanner import scan as scan_injection
+from backend.core.security import redact_sensitive_identifiers
 from backend.services.notice_generator import generate_notice_text, generate_notice_pdf
 from backend.services.timeline_generator import generate_timeline
 from backend.api.schemas import (
@@ -47,7 +48,7 @@ def _internal_error(endpoint: str, request: Request | None = None) -> HTTPExcept
 @router.post("/ask", response_model=LegalAdviceResponse, tags=["Legal Advisor"])
 async def ask(request: AskRequest, req: Request):
     try:
-        q = _s(request.query)
+        q = redact_sensitive_identifiers(_s(request.query))
         if not q: raise HTTPException(status_code=422, detail="Empty query")
         _reject_if_injection(q)
         return route_query_v2(q, language=request.language or "en")
@@ -58,10 +59,11 @@ async def ask(request: AskRequest, req: Request):
 @router.post("/deep-ask", response_model=DeepAnalysisResponse, tags=["Legal Advisor"])
 async def deep_ask(request: DeepAskRequest, req: Request):
     try:
-        q = _s(request.query)
+        q = redact_sensitive_identifiers(_s(request.query))
         if not q: raise HTTPException(status_code=422, detail="Empty query")
-        _reject_if_injection(q, request.extra_context or "")
-        return route_deep_analysis(q, extra_context=request.extra_context or "", language=request.language or "en")
+        extra_context = redact_sensitive_identifiers(request.extra_context or "")
+        _reject_if_injection(q, extra_context)
+        return route_deep_analysis(q, extra_context=extra_context, language=request.language or "en")
     except HTTPException: raise
     except Exception:
         raise _internal_error("/deep-ask", req)
@@ -69,8 +71,8 @@ async def deep_ask(request: DeepAskRequest, req: Request):
 @router.post("/chat", response_model=ChatResponse, tags=["Chat"])
 async def chat(request: ChatRequest, req: Request):
     try:
-        msg     = _s(request.message)
-        history = [{"role":m.role,"content":m.content} for m in request.history]
+        msg     = redact_sensitive_identifiers(_s(request.message))
+        history = [{"role":m.role,"content":redact_sensitive_identifiers(m.content)} for m in request.history]
         # If the client didn't supply a session_id, mint a fresh random one
         # instead of falling back to a shared value — see the comment on
         # ChatRequest.session_id. A client-supplied id is still sanitized
@@ -86,12 +88,12 @@ async def chat(request: ChatRequest, req: Request):
 
 @router.post("/classify-case", response_model=ClassifyResponse, tags=["Classification"])
 async def classify_case(request: ClassifyRequest, req: Request):
-    try: return classify_query_v2(_s(request.query))
+    try: return classify_query_v2(redact_sensitive_identifiers(_s(request.query)))
     except Exception: raise _internal_error("/classify-case", req)
 
 @router.post("/generate-notice", response_model=NoticeResponse, tags=["Notice"])
 async def generate_notice_api(request: NoticeRequest, background_tasks: BackgroundTasks, req: Request):
-    _reject_if_injection(request.facts, request.relief)
+    _reject_if_injection(request.facts, request.relief, request.law)
     try:
         text = generate_notice_text(
             notice_type=request.notice_type, sender_name=request.sender_name,
@@ -111,7 +113,9 @@ async def generate_notice_api(request: NoticeRequest, background_tasks: Backgrou
 @router.post("/timeline", response_model=TimelineResponse, tags=["Timeline"])
 async def get_timeline(request: TimelineRequest, req: Request):
     try:
-        ms = generate_timeline(case_type=request.case_type, facts=request.facts, outcome=request.outcome)
+        ms = generate_timeline(case_type=request.case_type,
+                               facts=redact_sensitive_identifiers(request.facts),
+                               outcome=redact_sensitive_identifiers(request.outcome))
         return TimelineResponse(milestones=ms)
     except Exception:
         raise _internal_error("/timeline", req)

@@ -15,6 +15,7 @@ class LegalAdviceResponse(BaseModel):
     strategy: str
     notice_applicable: bool
     follow_up_questions: list[str]
+    citations: list[dict] = Field(default_factory=list)
     classification: dict
     request_id: Optional[str] = None
 
@@ -39,6 +40,7 @@ class DeepAnalysisResponse(BaseModel):
     timeline_estimate: str
     notice_applicable: bool
     follow_up_questions: list[str]
+    citations: list[dict] = Field(default_factory=list)
     classification: dict
     request_id: Optional[str] = None
 
@@ -78,6 +80,7 @@ class ChatResponse(BaseModel):
     needs_deep_advice: bool = False
     suggested_action: Optional[str] = None
     detected_intent: Optional[str] = None
+    citations: list[dict] = Field(default_factory=list)
     # Echoed back so a client that didn't send one can persist it and reuse
     # it on the next turn to keep continuity in the SAME session (see the
     # comment on ChatRequest.session_id for why there's no shared default).

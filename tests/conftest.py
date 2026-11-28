@@ -141,7 +141,7 @@ def _fake_llm_response(messages, **kwargs):
         return json.dumps({"case_type": "general", "confidence": 0.6, "reason": "LLM fallback classification"})
 
     # Chat engine — plain text reply
-    return "Aapko CrPC Section 154 ke under FIR file karni chahiye. Yeh ek cognizable offence hai."
+    return "Retrieved source text ke basis par main general information de sakta hoon; applicability date aur jurisdiction par depend kar sakti hai."
 
 
 @pytest.fixture
@@ -151,9 +151,8 @@ def mock_llm():
          patch("backend.v2.classifier_v2.call_llm", side_effect=_fake_llm_response) as p2, \
          patch("backend.v2.legal_advisor_v2.call_llm", side_effect=_fake_llm_response) as p3, \
          patch("backend.v2.chat_engine.call_llm", side_effect=_fake_llm_response) as p4, \
-         patch("backend.services.notice_generator.call_llm", side_effect=_fake_llm_response) as p5, \
-         patch("backend.services.timeline_generator.call_llm", side_effect=_fake_llm_response) as p6:
-        yield {"core": p1, "classifier": p2, "advisor": p3, "chat": p4, "notice": p5, "timeline": p6}
+         patch("backend.services.notice_generator.call_llm", side_effect=_fake_llm_response) as p5:
+        yield {"core": p1, "classifier": p2, "advisor": p3, "chat": p4, "notice": p5}
 
 
 @pytest.fixture

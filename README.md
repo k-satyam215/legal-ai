@@ -141,18 +141,21 @@ curl -X POST http://localhost:8000/api/v2/chat \
 
 Common phone, email, PAN/Aadhaar and labelled case/account references are masked before prompts. Names, exact addresses and unusual identifiers cannot be detected reliably, so the UI asks users to omit them. Notice name/address fields are kept local and inserted after generation; notice facts, requested relief and law references still go to the configured model provider. Groq is the default provider. Use a loopback Ollama/vLLM provider for local-only prompts. Shared response caching is off unless `ENABLE_RESPONSE_CACHE=true`; do not enable it for public multi-user use without tenant isolation and a privacy review.
 
-Groq remains the hosted default. For local experiments, serve a compatible model through Ollama or vLLM, then set `LLM_PROVIDER=ollama`, `LLM_MODEL=<served-model-name>`, and `LOCAL_LLM_BASE_URL=http://127.0.0.1:11434/v1` in `.env`. Keep inference bound to loopback. `training/train_qlora.py` is a training script only: **no adapter has been trained or published**. It requires reviewed, citation-bearing examples and a compatible Linux GPU environment; the development machine used for this release has CPU-only PyTorch.
+Groq remains the hosted default. For local experiments, serve a compatible model through Ollama or vLLM, then set `LLM_PROVIDER=ollama`, `LLM_MODEL=<served-model-name>`, and `LOCAL_LLM_BASE_URL=http://127.0.0.1:11434/v1` in `.env`. Keep inference bound to loopback. A separate Kaggle experiment trained a Qwen2.5-1.5B QLoRA adapter for NCRB criminal-law crosswalk lookup; it is not integrated into this app or published as a model. The measured result and limitations are recorded in [`training/QLORA_CROSSWALK_RESULTS.md`](training/QLORA_CROSSWALK_RESULTS.md). It does not establish legal accuracy.
 
 The live `data_pipeline/evaluation/eval_v2.py` is an integration smoke check. Its eight examples, keyword-hit rate and required-field checks are not legal-accuracy evidence. See `data_pipeline/evaluation/QUALITY_EVAL.md` and `quality_eval.py` for manually annotated saved outputs, and `prepare_splits.py` for source-disjoint data splitting.
 
 `data_pipeline/evaluation/criminal_law_crosswalk_test_300.jsonl` is a 300-query, source-table-derived **section-crosswalk test set** (150 BNS↔IPC and 150 BNSS↔CrPC), [published on Hugging Face](https://huggingface.co/datasets/Satyam970/legal-ai-criminal-law-crosswalk). It tests lookup against NCRB tables only; it is not a general legal-accuracy benchmark. The source tables say “For Reference only,” and the rows are machine-extracted, not independently reviewed by an advocate. See the [dataset card](data_pipeline/evaluation/CROSSWALK_DATASET_CARD.md). The application now uses the same source-derived table for explicit mapping questions and attaches the NCRB citation.
 
+`training/notebooks/legal-ai-qwen25-qlora-crosswalk.ipynb` is the reproducible Kaggle QLoRA experiment. It removes all 300 test pairs from training, evaluates base and adapted Qwen2.5-1.5B-Instruct on the same test queries, and exports raw predictions and run metadata. The completed run scored 0/300 exact pairs for the base model and 45/300 (15%) for QLoRA. The adapter is not shipped with this repository and is not used by the live application. See [`training/KAGGLE_RUN_GUIDE.md`](training/KAGGLE_RUN_GUIDE.md) and [`training/QLORA_CROSSWALK_RESULTS.md`](training/QLORA_CROSSWALK_RESULTS.md). This task-specific experiment uses machine-extracted reference-table rows and does not replace the separate approved-Q&A workflow in `training/train_qlora.py`.
+
 | Evaluation | Result |
 |---|---|
 | Automated repository suite | See current GitHub Actions run; tests use mocks for external model/index calls |
 | 300-query criminal-law crosswalk set | Generated from NCRB tables; crosswalk lookup unit tests run locally |
-| Base vs fine-tuned vs RAG vs fine-tuned+RAG | Not run; no adapter or independently reviewed legal Q&A test set exists |
-| Tokens/s, latency, and serving memory | Not measured on a representative GPU; do not claim a serving benchmark |
+| Base vs QLoRA, 300 NCRB crosswalk pairs | Base 0/300 exact; QLoRA 45/300 exact (15%). QLoRA parse coverage and reference-only caveat rate were each 300/300. This is a narrow table-lookup result, not legal accuracy. |
+| RAG vs QLoRA+RAG; independently reviewed legal Q&A | Not run; the crosswalk test does not measure general legal reasoning or citation correctness |
+| Kaggle T4 single-run generation speed | Base 0.88 s/query, 58.52 generated tokens/s; QLoRA 1.27 s/query, 34.87 generated tokens/s. Not a serving benchmark. |
 
 Before claiming legal-accuracy results, obtain independent legal review, freeze a separate source-disjoint Q&A set, and report correctness/completeness, citation support, unsupported-claim rate, abstention, latency, hardware, model/index hashes, and reviewer agreement. Keyword match or an LLM judge alone cannot establish legal accuracy.
 

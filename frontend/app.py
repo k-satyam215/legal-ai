@@ -1,6 +1,7 @@
 """AI Legal Advisor India — Streamlit Frontend v3"""
 import json, logging, os, sys, uuid
 from html import escape
+from pathlib import Path
 from urllib.parse import urlsplit
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 import streamlit as st
@@ -23,14 +24,12 @@ def render_citations(items: list[dict]) -> None:
     if not items:
         st.info("No source citations were attached. Treat this response as insufficiently grounded.")
         return
-    with st.expander("Evidence and source links"):
+    with st.expander(f"Evidence and source links ({len(items)})"):
         for item in items:
             title = item.get("law_name") or "Source document"
             section = item.get("section", "")
             url = item.get("source_url", "")
-            st.text(title)
-            if section:
-                st.text(section)
+            meta, link = "", ""
             if approved_source_url(url):
                 host = urlsplit(url).hostname
                 source_type = (
@@ -38,11 +37,17 @@ def render_citations(items: list[dict]) -> None:
                     "Statutory text" if "indiacode" in host else "Legal archive"
                 )
                 date = item.get("document_date")
-                st.caption(f"{source_type} · {host}" + (f" · Source date: {date}" if date else ""))
-                st.markdown(f"[Open original source]({url})")
-            if item.get("excerpt"):
-                st.text(item["excerpt"])
-            st.divider()
+                label = f"{source_type} · {host}" + (f" · {date}" if date else "")
+                meta = f'<p class="evidence-meta">{h(label)}</p>'
+                link = f'<a href="{h(url)}" target="_blank" rel="noopener noreferrer">Open original source ↗</a>'
+            section_html = f"<p>{h(section)}</p>" if section else ""
+            excerpt = item.get("excerpt")
+            excerpt_html = f"<blockquote>{h(excerpt)}</blockquote>" if excerpt else ""
+            st.markdown(
+                f'<article class="evidence-card">{meta}<h3>{h(title)}</h3>'
+                f'{section_html}{excerpt_html}{link}</article>',
+                unsafe_allow_html=True,
+            )
 
 
 def run_traced(workflow, *args, **kwargs):
@@ -53,38 +58,10 @@ def run_traced(workflow, *args, **kwargs):
 
 
 st.set_page_config(page_title="AI Legal Advisor — India", page_icon="⚖️",
-                   layout="wide", initial_sidebar_state="expanded")
+                   layout="wide", initial_sidebar_state="auto")
 
-st.markdown("""<style>
-html,body,[class*="css"]{font-family:Inter,system-ui,sans-serif;}
-.stApp{background:#0f1117;color:#e2e8f0;}
-section[data-testid="stSidebar"]{background:#1a1d27!important;border-right:1px solid #2d3748;}
-.card{background:#1a1d27;border:1px solid #2d3748;border-radius:12px;padding:18px;margin:8px 0;}
-.deep-card{background:#0d1b2a;border:1px solid #1e3a5f;border-radius:12px;padding:18px;margin:8px 0;}
-.risk-high{color:#fc8181;font-weight:700;} .risk-medium{color:#f6ad55;font-weight:700;} .risk-low{color:#68d391;font-weight:700;}
-.step{background:#1e2535;border-left:3px solid #4299e1;padding:10px 14px;margin:5px 0;border-radius:5px;font-size:.91em;}
-.step-deep{background:#1a2535;border-left:3px solid #805ad5;padding:10px 14px;margin:5px 0;border-radius:5px;font-size:.91em;}
-.law-chip{display:inline-block;background:#1a365d;border:1px solid #2b6cb0;border-radius:20px;padding:3px 11px;font-size:.82em;margin:3px;color:#90cdf4;}
-.law-alt{display:inline-block;background:#1a2835;border:1px solid #553c9a;border-radius:20px;padding:3px 11px;font-size:.82em;margin:3px;color:#b794f4;}
-.chat-u{background:#2b4c7e;border-radius:16px 16px 4px 16px;padding:10px 14px;margin:6px 0 6px auto;max-width:80%;float:right;clear:both;font-size:.91em;}
-.chat-b{background:#1e2535;border:1px solid #2d3748;border-radius:16px 16px 16px 4px;padding:10px 14px;margin:6px auto 6px 0;max-width:85%;float:left;clear:both;font-size:.91em;line-height:1.6;}
-.quick{background:#1a2e1a;border:1px solid #276327;border-radius:10px;padding:14px;margin:6px 0;white-space:pre-line;font-size:.88em;line-height:1.7;float:left;clear:both;max-width:90%;}
-.clr{clear:both;height:4px;}
-.issue{background:#1a365d;border:1px solid #2b6cb0;border-radius:8px;padding:8px 14px;font-size:.88em;color:#bee3f8;margin:6px 0;display:block;}
-.strategy{background:#1a2e1a;border:1px solid #2f855a;border-radius:8px;padding:8px 14px;font-size:.88em;color:#c6f6d5;margin:6px 0;display:block;}
-.best{background:#0f2016;border:1px solid #276327;border-radius:8px;padding:12px;margin:4px 0;font-size:.88em;}
-.worst{background:#200f0f;border:1px solid #c53030;border-radius:8px;padding:12px;margin:4px 0;font-size:.88em;}
-.edge{background:#1a1a2e;border:1px solid #553c9a;border-radius:8px;padding:12px;margin:4px 0;font-size:.88em;}
-.fq{background:#1a1d27;border:1px solid #4a5568;border-radius:8px;padding:8px 14px;margin:4px 0;font-size:.85em;color:#a0aec0;}
-.stButton>button{background:#2b6cb0;color:white;border:none;border-radius:8px;padding:9px 22px;font-weight:600;}
-.stButton>button:hover{background:#2c5282;}
-.stTextInput>div>div>input,.stTextArea textarea{background:#1a1d27!important;border:1px solid #2d3748!important;color:#e2e8f0!important;border-radius:8px!important;}
-div[data-testid="stChatInput"]>div{background:#1a1d27!important;border:1px solid #2d3748!important;border-radius:12px!important;}
-.stTabs [data-baseweb="tab-list"]{background:#1a1d27;border-radius:8px;gap:3px;}
-.stTabs [data-baseweb="tab"]{color:#a0aec0;border-radius:6px;padding:7px 18px;}
-.stTabs [aria-selected="true"]{background:#2b6cb0!important;color:white!important;}
-hr{border-color:#2d3748!important;}
-</style>""", unsafe_allow_html=True)
+style = Path(__file__).with_name("workspace.css").read_text(encoding="utf-8-sig")
+st.markdown(f"<style>{style}</style>", unsafe_allow_html=True)
 
 
 @st.cache_resource(show_spinner="⚖️ Loading AI Legal Advisor...")
@@ -124,41 +101,64 @@ def _rate_guard(max_requests: int = 20, window_seconds: int = 60) -> tuple[bool,
     return allowed, retry
 
 
+DEFAULT_EXAMPLE = "What is the BNS equivalent of IPC section 420?"
+
+
+def queue_example(question: str) -> None:
+    st.session_state.chat_hist.append({"role": "user", "content": question})
+    st.session_state._pend = question
+
+
 for k, v in [("chat_hist",[]),("last_adv",None),("last_deep",None),("sid",str(uuid.uuid4())[:12])]:
     if k not in st.session_state: st.session_state[k] = v
 st.session_state.chat_hist = st.session_state.chat_hist[-40:]
 
 # ── Sidebar ───────────────────────────────────────────────────────────────────
 with st.sidebar:
-    st.markdown("""<div style="text-align:center;padding:16px 0 8px">
-    <div style="font-size:2.2em">⚖️</div>
-    <div style="font-size:1.05em;font-weight:700;color:#90cdf4">AI Legal Advisor</div>
-    <div style="font-size:.73em;color:#718096">India • retrieval-grounded information</div>
-    </div>""", unsafe_allow_html=True)
+    st.markdown("""
+    <div class="workspace-brand">
+      <span class="workspace-logo" aria-hidden="true">§</span>
+      <div><strong>Legal AI</strong><small>India</small></div>
+    </div>
+    """, unsafe_allow_html=True)
     st.divider()
-    st.markdown("**💬 Quick Examples**")
+    st.markdown("### Try an example")
     for ex in [
-        "What is the BNS equivalent of IPC section 420?",
+        DEFAULT_EXAMPLE,
         "IPC section 420 ka BNS equivalent kya hai?",
         "आईपीसी की धारा ४२० का समकक्ष बीएनएस में क्या है?",
     ]:
-        if st.button(ex, key=f"sb_{ex}", use_container_width=True):
-            st.session_state.chat_hist.append({"role":"user","content":ex})
-            st.session_state._pend = ex
+        st.button(ex, key=f"sb_{ex}", use_container_width=True, on_click=queue_example, args=(ex,))
     st.divider()
-    c1,c2 = st.columns(2)
-    with c1:
-        if st.button("🗑️ Chat",use_container_width=True): st.session_state.chat_hist=[]; st.rerun()
-    with c2:
-        if st.button("🗑️ Q&A",use_container_width=True): st.session_state.last_adv=None; st.session_state.last_deep=None; st.rerun()
+    if st.button("Clear chat", use_container_width=True):
+        st.session_state.chat_hist = []
+        st.rerun()
+    if st.button("Clear analysis", use_container_width=True):
+        st.session_state.last_adv = None
+        st.session_state.last_deep = None
+        st.rerun()
     st.divider()
-    st.markdown("<div style='font-size:.7em;color:#4a5568;text-align:center'>⚠️ Informational only.</div>",unsafe_allow_html=True)
+    st.markdown(
+        '<div class="sidebar-privacy">For legal information only. Verify sources before relying on them.</div>',
+        unsafe_allow_html=True,
+    )
 
-st.markdown("<h1 style='margin-bottom:2px;color:#e2e8f0'>⚖️ AI Legal Information — India</h1><p style='color:#718096;margin-top:0;font-size:.88em'>Retrieved sources • Hinglish support • educational prototype, not legal advice</p>",unsafe_allow_html=True)
-st.warning("On the public demo, use fictional facts and omit identifying or confidential information.")
-if LLM_PROVIDER == "retrieval":
-    st.caption("Source lookup mode. Questions are processed on the app server without a hosted model API.")
-elif LLM_PROVIDER == "groq":
+mode_label = "Source lookup" if LLM_PROVIDER == "retrieval" else "Assisted research"
+st.markdown(f"""
+<div class="workspace-hero">
+  <div class="hero-copy">
+    <div class="mode-label">{mode_label}</div>
+    <h1>Legal research<br>for India</h1>
+    <p>Look up sections, review cited passages, and draft notices in one workspace.</p>
+  </div>
+  <div class="hero-visual" aria-hidden="true"><span class="hero-orbits"></span><span class="hero-symbol">§</span></div>
+</div>
+""", unsafe_allow_html=True)
+st.markdown(
+    '<div class="privacy-note">Use fictional facts in this public demo. Leave out identifying or confidential information.</div>',
+    unsafe_allow_html=True,
+)
+if LLM_PROVIDER == "groq":
     st.caption("Groq processes redacted questions. Automated redaction can miss identifying details.")
 
 if not READY:
@@ -167,29 +167,30 @@ if not READY:
 if not INDEX_READY:
     st.info("Document search is temporarily unavailable. Section crosswalk, notice drafts and the checklist are still available.")
 
-tab_chat, tab_ask, tab_deep, tab_notice, tab_tl, tab_ops = st.tabs(["💬 Chat", "🔍 Quick Analysis", "🧠 Deep Analysis", "📄 Notice", "📅 Timeline", "Observability"])
+tab_chat, tab_ask, tab_deep, tab_notice, tab_tl, tab_ops = st.tabs(["Chat", "Quick Analysis", "Source Review", "Notice", "Checklist", "Observability"])
 
 # ══ TAB 1: CHAT ═══════════════════════════════════════════════════════════════
 with tab_chat:
-    st.markdown("""<div style='background:#1a2535;border:1px solid #2d3748;border-radius:8px;
-    padding:10px 14px;margin-bottom:12px;font-size:.84em;color:#90cdf4'>
-    💡 Legal information ke liye sawal poochhein. Available documents mein matching source passages dekhein.
-    </div>""", unsafe_allow_html=True)
-
     if not st.session_state.chat_hist:
-        st.markdown("<div style='text-align:center;padding:36px;color:#4a5568'><div style='font-size:1.8em'>💬</div><div>Apna legal issue yahan likho...</div></div>",unsafe_allow_html=True)
+        st.markdown("""
+        <div class="empty-chat">
+          <span class="empty-symbol" aria-hidden="true">§</span>
+          <h2>Ask about a section</h2>
+          <p>Enter a question below, or try an IPC-to-BNS lookup.</p>
+        </div>
+        """, unsafe_allow_html=True)
+        st.button("Try a section lookup", type="primary", on_click=queue_example, args=(DEFAULT_EXAMPLE,))
     else:
         for msg in st.session_state.chat_hist:
             if msg["role"]=="user":
-                st.markdown(f'<div class="chat-u">👤 {h(msg["content"])}</div><div class="clr"></div>',unsafe_allow_html=True)
+                st.markdown(f'<div class="chat-u">{h(msg["content"])}</div><div class="clr"></div>',unsafe_allow_html=True)
             else:
                 css = "quick" if msg.get("qc") else "chat-b"
-                ic  = "📋" if msg.get("qc") else "⚖️"
-                st.markdown(f'<div class="{css}">{ic} {h(msg["content"])}</div><div class="clr"></div>',unsafe_allow_html=True)
+                st.markdown(f'<div class="{css}">{h(msg["content"])}</div><div class="clr"></div>',unsafe_allow_html=True)
                 if msg.get("citations"):
                     render_citations(msg["citations"])
                 if msg.get("nd"):
-                    st.markdown("<div style='clear:both;margin:0 0 4px 6px;font-size:.77em;color:#4299e1'>💡 Detailed analysis ke liye 'Deep Analysis' tab use karein</div>",unsafe_allow_html=True)
+                    st.markdown("<div style='clear:both;margin:0 0 4px 6px;font-size:.77em;color:#4299e1'>💡 See Source Review for more evidence</div>",unsafe_allow_html=True)
 
     pend = getattr(st.session_state,"_pend",None)
     if pend:
@@ -199,7 +200,7 @@ with tab_chat:
             st.session_state.chat_hist.append({"role":"assistant","content":f"⏳ Thoda ruk jao, bahut jaldi-jaldi requests bhej rahe ho. {retry} second baad phir try karo."})
         else:
             hist_api = [{"role":m["role"],"content":m["content"]} for m in st.session_state.chat_hist[:-1]]
-            with st.spinner("🤔 ..."):
+            with st.spinner("Finding sources…"):
                 res = run_traced(chat_response, pend, hist_api, session_id=st.session_state.sid)
             st.session_state.chat_hist.append({"role":"assistant","content":res["reply"],"qc":res.get("quick_card"),"nd":res.get("needs_deep_advice"),"citations":res.get("citations",[])})
         st.rerun()
@@ -214,17 +215,14 @@ with tab_chat:
             st.session_state.chat_hist.append({"role":"assistant","content":f"⏳ Thoda ruk jao, bahut jaldi-jaldi requests bhej rahe ho. {retry} second baad phir try karo."})
         else:
             hist_api = [{"role":m["role"],"content":m["content"]} for m in st.session_state.chat_hist[:-1]]
-            with st.spinner("🤔 ..."):
+            with st.spinner("Finding sources…"):
                 res = run_traced(chat_response, inp, hist_api, session_id=st.session_state.sid)
             st.session_state.chat_hist.append({"role":"assistant","content":res["reply"],"qc":res.get("quick_card"),"nd":res.get("needs_deep_advice"),"citations":res.get("citations",[])})
         st.rerun()
 
 # ══ TAB 2: QUICK ANALYSIS ════════════════════════════════════════════════════
 with tab_ask:
-    st.markdown("""<div style='background:#1a2535;border:1px solid #2d3748;border-radius:8px;
-    padding:10px 14px;margin-bottom:12px;font-size:.84em;color:#90cdf4'>
-    🔍 Source lookup — inspect citations and verify applicability
-    </div>""", unsafe_allow_html=True)
+    st.markdown('<div class="surface-note">Review relevant citations and verify whether they apply to your question.</div>', unsafe_allow_html=True)
 
     if st.session_state.last_adv:
         a = st.session_state.last_adv
@@ -261,22 +259,19 @@ with tab_ask:
 
 # ══ TAB 3: DEEP ANALYSIS ════════════════════════════════════════════════════
 with tab_deep:
-    st.markdown("""<div style='background:#0d1b2a;border:1px solid #1e3a5f;border-radius:8px;
-    padding:10px 14px;margin-bottom:12px;font-size:.84em;color:#90cdf4'>
-    🧠 Source review — inspect candidate passages and verify applicability
-    </div>""", unsafe_allow_html=True)
+    st.markdown('<div class="surface-note">Describe a situation to review candidate passages from the corpus.</div>', unsafe_allow_html=True)
 
     dq  = st.text_area("Situation detail mein describe karein:", height=90,
                         placeholder="Example: Landlord ne 50000 deposit liya 2 saal pehle. Flat vacate kiya 3 mahine pehle. Koi written agreement nahi. Rent receipts hain mujhe.")
     ext = st.text_input("Extra context (optional):", placeholder="Amount: ₹50,000 | State: Delhi | Duration: 3 months")
 
-    if st.button("🧠 Run Deep Analysis", type="primary", use_container_width=True):
+    if st.button("Review sources", type="primary", use_container_width=True):
         if dq.strip():
             ok, retry = _rate_guard()
             if not ok:
                 st.warning(f"⏳ Thoda ruk jao, bahut jaldi-jaldi requests bhej rahe ho. {retry} second baad phir try karo.")
             else:
-                with st.spinner("🧠 Deep analysis..."):
+                with st.spinner("Reviewing sources…"):
                     st.session_state.last_deep = run_traced(route_deep_analysis, dq.strip(), extra_context=ext)
                 st.rerun()
         else: st.warning("Please describe your situation.")
@@ -291,11 +286,11 @@ with tab_deep:
         with c1: st.metric("Case Type", d.get("case_type","").upper())
         with c2: st.metric("Risk", f"{ri} {risk.upper()}")
         with c3: st.metric("Timeline", d.get("timeline_estimate","N/A").split(".", 1)[0].split(";", 1)[0])
-        st.markdown(f'<div class="deep-card"><div style="font-size:.75em;color:#718096">PRIMARY LAW</div><div style="color:#90cdf4;font-weight:600">{h(d.get("primary_law"))}</div></div>',unsafe_allow_html=True)
+        st.markdown(f'<div class="deep-card"><div class="field-label">PRIMARY LAW</div><div style="font-weight:600">{h(d.get("primary_law"))}</div></div>',unsafe_allow_html=True)
         if d.get("laws"):
             st.markdown(" ".join(f'<span class="law-chip">{h(l)}</span>' for l in d["laws"]),unsafe_allow_html=True)
         render_citations(d.get("citations", []))
-        st.markdown(f'<div class="deep-card"><div style="font-size:.75em;color:#718096">⚖️ LEGAL INTERPRETATION</div><div style="line-height:1.7;margin-top:6px">{h(d.get("legal_interpretation"))}</div></div>',unsafe_allow_html=True)
+        st.markdown(f'<div class="deep-card"><div class="field-label">LEGAL INTERPRETATION</div><div style="line-height:1.7;margin-top:6px">{h(d.get("legal_interpretation"))}</div></div>',unsafe_allow_html=True)
         sa = d.get("scenario_analysis",{})
         if sa:
             st.markdown("**📊 Scenario Analysis**")
@@ -321,7 +316,7 @@ with tab_deep:
 
 # ══ TAB 4: NOTICE ═══════════════════════════════════════════════════════════
 with tab_notice:
-    st.markdown("### 📄 Legal Notice Generator")
+    st.markdown("### Draft a notice")
     st.warning("The draft is assembled on the app server without a model call. Use placeholders on the public demo and have a qualified lawyer review the draft before sending.")
     adv   = st.session_state.last_adv or st.session_state.last_deep
     _map  = {"rent":"deposit_refund","consumer":"consumer_complaint","employment":"employment_termination"}
@@ -364,7 +359,7 @@ with tab_notice:
 
 # ══ TAB 5: TIMELINE ══════════════════════════════════════════════════════════
 with tab_tl:
-    st.markdown("### 🗂️ Case Preparation Checklist")
+    st.markdown("### Case preparation checklist")
     st.info("This organizes records and verification tasks. It does not estimate legal deadlines, hearings or court timelines.")
     if st.button("Show checklist", type="primary"):
         for item in gen_timeline("general", "", ""):

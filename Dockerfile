@@ -25,7 +25,7 @@ RUN groupadd -r appuser && useradd -r -g appuser -d /app -s /usr/sbin/nologin ap
     && chown -R appuser:appuser /app
 USER appuser
 
-ENV PYTHONUNBUFFERED=1
+ENV PYTHONUNBUFFERED=1 LLM_PROVIDER=retrieval
 
 EXPOSE 8501
 

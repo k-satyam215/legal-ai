@@ -1,12 +1,13 @@
 """API Routes — /api/v2"""
-import re, logging, secrets, tempfile, os
-from fastapi import APIRouter, HTTPException, BackgroundTasks, Request
+import re, logging, secrets
+from base64 import b64encode
+from fastapi import APIRouter, HTTPException, Request
 from backend.v2.router_v2 import route_query_v2, route_deep_analysis
 from backend.v2.classifier_v2 import classify_query_v2
 from backend.v2.chat_engine import chat_response
 from backend.core.injection_scanner import scan as scan_injection
 from backend.core.security import redact_sensitive_identifiers
-from backend.services.notice_generator import generate_notice_text, generate_notice_pdf
+from backend.services.notice_generator import generate_notice_text, generate_notice_pdf_bytes
 from backend.services.timeline_generator import generate_timeline
 from backend.api.schemas import (
     AskRequest, LegalAdviceResponse, DeepAskRequest, DeepAnalysisResponse,
@@ -92,7 +93,7 @@ async def classify_case(request: ClassifyRequest, req: Request):
     except Exception: raise _internal_error("/classify-case", req)
 
 @router.post("/generate-notice", response_model=NoticeResponse, tags=["Notice"])
-async def generate_notice_api(request: NoticeRequest, background_tasks: BackgroundTasks, req: Request):
+async def generate_notice_api(request: NoticeRequest, req: Request):
     _reject_if_injection(request.facts, request.relief, request.law)
     try:
         text = generate_notice_text(
@@ -101,12 +102,8 @@ async def generate_notice_api(request: NoticeRequest, background_tasks: Backgrou
             recipient_address=request.recipient_address, facts=request.facts,
             relief=request.relief, law=request.law,
         )
-        pdf_path = None
-        if request.generate_pdf:
-            tmp = tempfile.NamedTemporaryFile(suffix=".pdf", delete=False)
-            pdf_path = generate_notice_pdf(text, request.sender_name, output_path=tmp.name)
-            background_tasks.add_task(os.unlink, tmp.name)
-        return NoticeResponse(notice_text=text, pdf_path=pdf_path)
+        pdf = b64encode(generate_notice_pdf_bytes(text)).decode("ascii") if request.generate_pdf else None
+        return NoticeResponse(notice_text=text, pdf_base64=pdf)
     except Exception:
         raise _internal_error("/generate-notice", req)
 

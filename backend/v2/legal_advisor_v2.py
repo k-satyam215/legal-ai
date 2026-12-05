@@ -9,13 +9,13 @@ All ChatGPT gaps fixed:
 - Grounded citations only
 """
 import json, re, logging
+from backend.core.config import LLM_PROVIDER
 from backend.core.llm import call_llm
 from backend.core.security import prepare_for_prompt, sanitize_text, MAX_QUERY_CHARS, MAX_CONTEXT_CHARS
 from backend.core.security import redact_sensitive_identifiers
 from backend.core.injection_scanner import scan as scan_injection
 from backend.core.prompts import (
     LEGAL_ADVISOR_SYSTEM, LEGAL_ADVISOR_USER,
-    DEEP_ANALYSIS_SYSTEM, DEEP_ANALYSIS_USER,
 )
 from backend.v2.query_understanding import understand_query
 from backend.v2.smart_retriever import smart_retrieve, build_optimized_context
@@ -220,7 +220,10 @@ def _parse(raw: str) -> dict:
 
 # ─── Standard ─────────────────────────────────────────────────────────────────
 def get_legal_advice_v2(query: str, case_type: str = "general") -> dict:
-    """Standard mode: fast, structured, grounded. Target: <1200ms."""
+    """Return structured analysis, or source review in retrieval mode."""
+    if LLM_PROVIDER == "retrieval":
+        review = get_deep_analysis(query, case_type)
+        return {key: review[key] for key in _FALLBACK}
     query = redact_sensitive_identifiers(sanitize_text(query, MAX_QUERY_CHARS))
     is_inj, score = scan_injection(query)
     if is_inj:
@@ -272,42 +275,28 @@ def get_deep_analysis(query: str, case_type: str = "general", extra_context: str
         fb["issue"] = "Request could not be processed as a legal query."
         fb["analysis"] = "Please describe your legal issue in plain language."
         return _enrich(fb, case_type, is_deep=True)
+    data = dict(_DEEP_FALLBACK, case_type=case_type)
     try:
-        ctx     = understand_query(query, case_type=case_type)
-        docs    = smart_retrieve(ctx, final_k=4)
-        if not docs:
-            data = dict(_DEEP_FALLBACK)
-            data["case_type"] = case_type
-            data["issue"] = "No approved source passage was retrieved."
-            data["analysis"] = "The current corpus did not return a source that supports a legal analysis. I cannot assess scenarios or timelines from the available evidence."
-            data["legal_interpretation"] = data["analysis"]
-            data["scenario_analysis"] = {
-                "best_case": "Not assessed from the available sources.",
-                "worst_case": "Not assessed from the available sources.",
-                "edge_cases": ["Jurisdiction and incident date may affect the applicable law."],
-            }
-            data["alternative_remedies"] = []
-            data["risk_factors"] = ["Relevant legal sources were not retrieved."]
-            data["timeline_estimate"] = "Not assessed from the available sources."
-            data["steps"] = ["Check the current primary source for your jurisdiction.", "Consult a qualified lawyer for advice about your facts."]
-            data["strategy"] = "Verify the applicable law and dates with a qualified professional."
-            return _validate(data, case_type, [], is_deep=True)
-        context = build_optimized_context(docs, max_chars=1200)
-        raw = call_llm(
-            messages=[
-                {"role":"system","content":DEEP_ANALYSIS_SYSTEM},
-                {"role":"user","content":DEEP_ANALYSIS_USER.format(
-                    context=prepare_for_prompt(context, MAX_CONTEXT_CHARS),
-                    query=prepare_for_prompt(query, MAX_QUERY_CHARS),
-                    case_type=case_type,
-                    extra_context=prepare_for_prompt(extra_context, MAX_QUERY_CHARS) or "None")},
-            ],
-            temperature=0.1, max_tokens=1500,
-        )
-        data = _parse(raw)
-        data = _normalize_keys(data, case_type, is_deep=True)
-        return _validate(data, case_type, docs, is_deep=True)
-    except Exception as e:
-        logger.error(f"[DeepAnalysis] {type(e).__name__}: {e} | raw_len={len(locals().get('raw','') or '')}")
-        fb = dict(_DEEP_FALLBACK); fb["case_type"] = case_type
-        return _enrich(fb, case_type, is_deep=True)
+        context = understand_query(f"{query} {extra_context}".strip(), case_type=case_type)
+        terms = set(re.findall(r"[^\W\d_]{4,}", context.cleaned, re.UNICODE))
+        terms -= {"that", "with", "from", "this", "have", "what", "were", "their",
+                  "about", "legal", "case", "could", "should", "fictional"}
+        candidates = []
+        for doc in smart_retrieve(context, final_k=4):
+            passage_terms = set(re.findall(r"[^\W\d_]{4,}", doc.get("text", "").lower(), re.UNICODE))
+            if len(terms & passage_terms) >= 2:
+                candidates.append(doc)
+        citations = _grounded_citations(candidates)
+        if citations:
+            data.update(
+                issue="Possible sources for independent review",
+                analysis="The passages below share terms with the question. Verify the text, dates, and jurisdiction before relying on them.",
+                legal_interpretation="Case-specific interpretation requires verification of the full sources and facts.",
+                primary_law="Applicability requires verification",
+                laws=["See the candidate sources below"],
+                citations=citations,
+                risk_factors=["Candidate passages may omit amendments, exceptions, or local rules."],
+            )
+    except Exception as exc:
+        logger.warning("[DeepAnalysis] Source retrieval unavailable (%s)", type(exc).__name__)
+    return data

@@ -14,9 +14,9 @@ pinned: false
 ![Python](https://img.shields.io/badge/python-3.11-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-**Stack:** FastAPI · FAISS + BM25 hybrid retrieval · Groq (default) or local Ollama/vLLM · LLM Guard · Redis (optional) · Streamlit
+**Stack:** FastAPI · FAISS + BM25 hybrid retrieval · retrieval-only (hosted default), optional Groq or local Ollama/vLLM · LLM Guard · Redis (optional) · Streamlit
 
-A source-grounded legal-information prototype for Indian law: Hindi/Hinglish-aware intent handling, multi-turn chat memory, local name/address insertion for notice drafts, a case-preparation checklist, and layered prompt-injection defenses. Legal responses require retrieved context and expose source references; an intent label is not legal authority.
+A source-grounded legal-information prototype for Indian law: Hindi/Hinglish-aware intent handling, multi-turn chat memory, template-based notice drafts, a case-preparation checklist, and layered prompt-injection defenses. Legal responses require retrieved context and expose source references; an intent label is not legal authority.
 
 > Informational tool only — not a substitute for advice from a qualified advocate.
 
@@ -113,7 +113,7 @@ CI (GitHub Actions) runs ruff, the test suite with coverage, and Docker image bu
 | POST | `/api/v2/deep-ask` | Deep analysis with scenarios and strategy |
 | POST | `/api/v2/chat` | Multi-turn chat with retrieval and session memory |
 | POST | `/api/v2/classify-case` | Classify a query into a case type |
-| POST | `/api/v2/generate-notice` | Legal notice text (optional PDF) |
+| POST | `/api/v2/generate-notice` | Legal notice text (optional `pdf_base64`; decode as PDF bytes) |
 | POST | `/api/v2/timeline` | General case-preparation checklist without estimated legal deadlines |
 | GET | `/health` | FAISS, cache, memory and rate-limit status |
 | GET | `/metrics` | Request counters |
@@ -139,9 +139,9 @@ curl -X POST http://localhost:8000/api/v2/chat \
 
 ## Privacy, local model, fine-tuning and quality evaluation
 
-Common phone, email, PAN/Aadhaar and labelled case/account references are masked before prompts. Names, exact addresses and unusual identifiers cannot be detected reliably, so the UI asks users to omit them. Notice name/address fields are kept local and inserted after generation; notice facts, requested relief and law references still go to the configured model provider. Groq is the default provider. Use a loopback Ollama/vLLM provider for local-only prompts. Shared response caching is off unless `ENABLE_RESPONSE_CACHE=true`; do not enable it for public multi-user use without tenant isolation and a privacy review.
+Common phone, email, PAN/Aadhaar and labelled case/account references are masked before prompts. Names, exact addresses and unusual identifiers cannot be detected reliably, so the UI asks users to omit them. Notice drafts are assembled on the app server from the supplied fields without an external model call. The hosted image defaults to retrieval-only mode. Use a loopback Ollama/vLLM provider for local-only prompts. Shared response caching is off unless `ENABLE_RESPONSE_CACHE=true`; do not enable it for public multi-user use without tenant isolation and a privacy review.
 
-Groq remains the hosted default. For local experiments, serve a compatible model through Ollama or vLLM, then set `LLM_PROVIDER=ollama`, `LLM_MODEL=<served-model-name>`, and `LOCAL_LLM_BASE_URL=http://127.0.0.1:11434/v1` in `.env`. Keep inference bound to loopback. A separate Kaggle experiment trained a Qwen2.5-1.5B QLoRA adapter for NCRB criminal-law crosswalk lookup; it is not integrated into this app or published as a model. The measured result and limitations are recorded in [`training/QLORA_CROSSWALK_RESULTS.md`](training/QLORA_CROSSWALK_RESULTS.md). It does not establish legal accuracy.
+The hosted Docker image defaults to `LLM_PROVIDER=retrieval`. It needs no inference API key and makes no paid inference calls. Chat and Quick Analysis surface candidate passages, while supported NCRB section lookups return deterministic answers. Deep Analysis presents sources for review and does not infer legal outcomes, deadlines or strategies. The Docker image uses the existing Space and dataset; availability remains subject to hosting limits. For local experiments, serve a compatible model through Ollama or vLLM, then set `LLM_PROVIDER=ollama`, `LLM_MODEL=<served-model-name>`, and `LOCAL_LLM_BASE_URL=http://127.0.0.1:11434/v1` in `.env`. Keep inference bound to loopback. A separate Kaggle experiment trained a Qwen2.5-1.5B QLoRA adapter for NCRB criminal-law crosswalk lookup; it is not integrated into this app or published as a model. The measured result and limitations are recorded in [`training/QLORA_CROSSWALK_RESULTS.md`](training/QLORA_CROSSWALK_RESULTS.md). It does not establish legal accuracy.
 
 The live `data_pipeline/evaluation/eval_v2.py` is an integration smoke check. Its eight examples, keyword-hit rate and required-field checks are not legal-accuracy evidence. See `data_pipeline/evaluation/QUALITY_EVAL.md` and `quality_eval.py` for manually annotated saved outputs, and `prepare_splits.py` for source-disjoint data splitting.
 

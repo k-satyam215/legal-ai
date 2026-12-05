@@ -150,9 +150,8 @@ def mock_llm():
     with patch("backend.core.llm.call_llm", side_effect=_fake_llm_response) as p1, \
          patch("backend.v2.classifier_v2.call_llm", side_effect=_fake_llm_response) as p2, \
          patch("backend.v2.legal_advisor_v2.call_llm", side_effect=_fake_llm_response) as p3, \
-         patch("backend.v2.chat_engine.call_llm", side_effect=_fake_llm_response) as p4, \
-         patch("backend.services.notice_generator.call_llm", side_effect=_fake_llm_response) as p5:
-        yield {"core": p1, "classifier": p2, "advisor": p3, "chat": p4, "notice": p5}
+         patch("backend.v2.chat_engine.call_llm", side_effect=_fake_llm_response) as p4:
+        yield {"core": p1, "classifier": p2, "advisor": p3, "chat": p4}
 
 
 @pytest.fixture

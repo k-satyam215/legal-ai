@@ -1,6 +1,7 @@
 """classifier_v2.py — Score-based + Hindi/Hinglish + LLM fallback."""
 import json, re, logging
 from backend.core.llm import call_llm
+from backend.core.config import LLM_PROVIDER
 from backend.core.security import prepare_for_prompt, sanitize_text, redact_sensitive_identifiers, MAX_QUERY_CHARS
 from backend.core.injection_scanner import scan as scan_injection
 from backend.core.config import CASE_TYPES
@@ -56,6 +57,8 @@ def classify_query_v2(query: str) -> dict:
     scores = _score_rules(query)
     winner, conf = _resolve(scores)
     if winner: return {"case_type":winner,"confidence":conf,"reason":f"Rule: {scores[winner]} hits"}
+    if LLM_PROVIDER == "retrieval":
+        return {"case_type": "general", "confidence": 0.0, "reason": "No matching classification rule"}
     try:
         raw  = call_llm(messages=[{"role":"system","content":CLASSIFIER_SYSTEM},
                                    {"role":"user","content":CLASSIFIER_USER.format(query=prepare_for_prompt(query, MAX_QUERY_CHARS))}],

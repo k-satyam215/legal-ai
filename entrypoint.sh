@@ -21,7 +21,7 @@ download_if_missing() {
     echo "[entrypoint] Downloading $filename from HF dataset '$HF_DATA_REPO' ..."
     hf download "$HF_DATA_REPO" "$filename" \
       --repo-type dataset \
-      --local-dir backend/rag
+      --local-dir backend/rag || echo "[entrypoint] Could not download $filename; document search may be unavailable."
   else
     echo "[entrypoint] $filepath already present, skipping download."
   fi
@@ -32,5 +32,5 @@ download_if_missing "backend/rag/faiss_index_metadata.json" "faiss_index_metadat
 download_if_missing "backend/rag/faiss_index_offsets.npy" "faiss_index_offsets.npy"
 download_if_missing "backend/rag/bm25_index.pkl" "bm25_index.pkl"
 
-echo "[entrypoint] All data files ready. Starting Streamlit..."
+echo "[entrypoint] Starting Streamlit..."
 exec streamlit run frontend/app.py --server.port=8501 --server.address=0.0.0.0

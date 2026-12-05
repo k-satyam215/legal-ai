@@ -1,11 +1,9 @@
 """Legal notice generator — text + PDF output."""
-import os
+from io import BytesIO
 import logging
 from datetime import datetime
 from html import escape
-from backend.core.llm import call_llm
-from backend.core.security import prepare_for_prompt, sanitize_text, redact_sensitive_identifiers, MAX_QUERY_CHARS
-from backend.core.prompts import NOTICE_SYSTEM, NOTICE_USER
+from backend.core.security import sanitize_text, redact_sensitive_identifiers, MAX_QUERY_CHARS
 
 logger = logging.getLogger(__name__)
 
@@ -22,43 +20,37 @@ def generate_notice_text(
     notice_type, sender_name, sender_address,
     recipient_name, recipient_address, facts, relief, law,
 ) -> str:
-    try:
-        notice_type      = sanitize_text(notice_type, 100)
-        sender_name      = sanitize_text(sender_name, 200)
-        sender_address   = sanitize_text(sender_address, 500)
-        recipient_name   = sanitize_text(recipient_name, 200)
-        recipient_address= sanitize_text(recipient_address, 500)
-        facts            = redact_sensitive_identifiers(sanitize_text(facts, MAX_QUERY_CHARS))
-        relief           = redact_sensitive_identifiers(sanitize_text(relief, 300))
-        law              = redact_sensitive_identifiers(sanitize_text(law, 300))
-        draft = call_llm(
-            messages=[
-                {"role": "system", "content": NOTICE_SYSTEM},
-                {"role": "user", "content": NOTICE_USER.format(
-                    notice_type=notice_type, sender_name="[SENDER_NAME]",
-                    sender_address="[SENDER_ADDRESS]", recipient_name="[RECIPIENT_NAME]",
-                    recipient_address="[RECIPIENT_ADDRESS]", facts=prepare_for_prompt(facts, MAX_QUERY_CHARS),
-                    relief=relief, law=law,
-                )},
-            ]
-        )
-        for token, value in (
-            ("[SENDER_NAME]", sender_name), ("[SENDER_ADDRESS]", sender_address),
-            ("[RECIPIENT_NAME]", recipient_name), ("[RECIPIENT_ADDRESS]", recipient_address),
-        ):
-            draft = draft.replace(token, value)
-        return draft
-    except Exception as e:
-        logger.error(f"[NoticeGenerator] {e}")
-        date = datetime.now().strftime("%d %B %Y")
-        return f"""DRAFT LEGAL NOTICE — REVIEW REQUIRED\n\nDate: {date}\n\nFrom:\n{sender_name}\n{sender_address}\n\nTo:\n{recipient_name}\n{recipient_address}\n\nWHEREAS, {facts}\n\nThe sender requests: {relief}. User-provided legal reference (not verified): {law}.\n\nPlease have a qualified lawyer verify the facts, applicable law, forum, and any response deadline before sending. No deadline or legal consequence is asserted by this draft.\n\nYours faithfully,\n{sender_name}\nDate: {date}"""
+    sender_name = sanitize_text(sender_name, 200)
+    sender_address = sanitize_text(sender_address, 500)
+    recipient_name = sanitize_text(recipient_name, 200)
+    recipient_address = sanitize_text(recipient_address, 500)
+    facts = redact_sensitive_identifiers(sanitize_text(facts, MAX_QUERY_CHARS))
+    relief = redact_sensitive_identifiers(sanitize_text(relief, 300))
+    law = redact_sensitive_identifiers(sanitize_text(law, 300))
+    date = datetime.now().strftime("%d %B %Y")
+    paragraphs = [
+        "DRAFT LEGAL NOTICE — REVIEW REQUIRED",
+        f"Date: {date}",
+        f"From:\n{sender_name}\n{sender_address}",
+        f"To:\n{recipient_name}\n{recipient_address}",
+        f"Subject: {sanitize_text(notice_type, 100).replace('_', ' ').capitalize()}",
+        f"Facts supplied by the sender:\n{facts}",
+        f"Requested resolution:\n{relief}",
+    ]
+    if law and law != "applicable law":
+        paragraphs.append(f"User-supplied legal reference (unverified): {law}")
+    paragraphs.extend([
+        "Have a qualified lawyer review the facts, law, and any deadline before sending.",
+        f"Yours faithfully,\n{sender_name}",
+    ])
+    return "\n\n".join(paragraphs)
 
 
-def generate_notice_pdf(notice_text: str, sender_name: str, output_path: str = "legal_notice.pdf") -> str:
+def _write_notice_pdf(notice_text: str, destination) -> None:
     if not REPORTLAB_AVAILABLE:
         raise ImportError("reportlab not installed. Run: pip install reportlab")
 
-    doc    = SimpleDocTemplate(output_path)
+    doc    = SimpleDocTemplate(destination)
     styles = getSampleStyleSheet()
 
     title_style  = ParagraphStyle("T", parent=styles["Title"],  alignment=TA_CENTER, spaceAfter=20, fontSize=14)
@@ -84,5 +76,15 @@ def generate_notice_pdf(notice_text: str, sender_name: str, output_path: str = "
             content.append(Paragraph(safe_line, normal_style))
 
     doc.build(content)
-    logger.info(f"[NoticeGenerator] PDF saved: {output_path}")
+
+
+
+def generate_notice_pdf_bytes(notice_text: str) -> bytes:
+    buffer = BytesIO()
+    _write_notice_pdf(notice_text, buffer)
+    return buffer.getvalue()
+
+
+def generate_notice_pdf(notice_text: str, sender_name: str, output_path: str = "legal_notice.pdf") -> str:
+    _write_notice_pdf(notice_text, output_path)
     return output_path

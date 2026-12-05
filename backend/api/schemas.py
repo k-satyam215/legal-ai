@@ -107,6 +107,7 @@ class NoticeRequest(BaseModel):
 class NoticeResponse(BaseModel):
     notice_text: str
     pdf_path: Optional[str] = None
+    pdf_base64: Optional[str] = None
 
 class TimelineRequest(BaseModel):
     case_type: str

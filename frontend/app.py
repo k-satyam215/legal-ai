@@ -1,9 +1,10 @@
 """AI Legal Advisor India — Streamlit Frontend v3"""
-import os, sys, tempfile, uuid
+import logging, os, sys, uuid
 from html import escape
 from urllib.parse import urlparse
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 import streamlit as st
+from backend.core.config import LLM_PROVIDER
 
 
 def h(value) -> str:
@@ -74,18 +75,24 @@ hr{border-color:#2d3748!important;}
 @st.cache_resource(show_spinner="⚖️ Loading AI Legal Advisor...")
 def load_backend():
     from backend.rag.loader import initialize
-    initialize()
+    index_ready = True
+    try:
+        initialize()
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Search index unavailable (%s)", type(exc).__name__)
+        index_ready = False
     from backend.v2.router_v2 import route_query_v2, route_deep_analysis
     from backend.v2.chat_engine import chat_response
-    from backend.services.notice_generator import generate_notice_text, generate_notice_pdf
+    from backend.services.notice_generator import generate_notice_text, generate_notice_pdf_bytes
     from backend.services.timeline_generator import generate_timeline
-    return route_query_v2, route_deep_analysis, chat_response, generate_notice_text, generate_notice_pdf, generate_timeline
+    return route_query_v2, route_deep_analysis, chat_response, generate_notice_text, generate_notice_pdf_bytes, generate_timeline, index_ready
 
 try:
-    route_query_v2, route_deep_analysis, chat_response, gen_notice_text, gen_notice_pdf, gen_timeline = load_backend()
+    route_query_v2, route_deep_analysis, chat_response, gen_notice_text, gen_notice_pdf_bytes, gen_timeline, INDEX_READY = load_backend()
     READY = True
 except Exception as e:
-    READY = False; ERR = str(e)
+    logging.getLogger(__name__).error("Backend unavailable (%s)", type(e).__name__)
+    READY = False
 
 from backend.core.rate_limit import is_allowed
 
@@ -108,7 +115,7 @@ with st.sidebar:
     </div>""", unsafe_allow_html=True)
     st.divider()
     st.markdown("**💬 Quick Examples**")
-    for ex in ["Mera phone kho gaya","Landlord deposit nahi de raha","Salary 3 mahine se nahi mili","Cyber fraud ho gaya","Boss ne bina notice fired kiya","FIR kaise karein"]:
+    for ex in ["What is the BNS equivalent of IPC section 420?", "IPC section 420 ka BNS equivalent kya hai?"]:
         if st.button(ex, key=f"sb_{ex}", use_container_width=True):
             st.session_state.chat_hist.append({"role":"user","content":ex})
             st.session_state._pend = ex
@@ -122,9 +129,17 @@ with st.sidebar:
     st.markdown("<div style='font-size:.7em;color:#4a5568;text-align:center'>⚠️ Informational only.</div>",unsafe_allow_html=True)
 
 st.markdown("<h1 style='margin-bottom:2px;color:#e2e8f0'>⚖️ AI Legal Information — India</h1><p style='color:#718096;margin-top:0;font-size:.88em'>Retrieved sources • Hinglish support • educational prototype, not legal advice</p>",unsafe_allow_html=True)
-st.warning("Do not enter names, exact addresses, case IDs, account numbers or confidential facts. Common phone/email/ID patterns are masked automatically. With Groq selected, your redacted legal question is sent to Groq; set the local provider to keep prompts on your machine.")
+st.warning("On the public demo, use fictional facts and omit identifying or confidential information.")
+if LLM_PROVIDER == "retrieval":
+    st.caption("Source lookup mode. Questions are processed on the app server without a hosted model API.")
+elif LLM_PROVIDER == "groq":
+    st.caption("Groq processes redacted questions. Automated redaction can miss identifying details.")
 
-if not READY: st.error(f"⚠️ {ERR}"); st.stop()
+if not READY:
+    st.error("The application could not start. Please try again later.")
+    st.stop()
+if not INDEX_READY:
+    st.info("Document search is temporarily unavailable. Section crosswalk, notice drafts and the checklist are still available.")
 
 tab_chat, tab_ask, tab_deep, tab_notice, tab_tl = st.tabs(["💬 Chat","🔍 Quick Analysis","🧠 Deep Analysis","📄 Notice","📅 Timeline"])
 
@@ -132,7 +147,7 @@ tab_chat, tab_ask, tab_deep, tab_notice, tab_tl = st.tabs(["💬 Chat","🔍 Qui
 with tab_chat:
     st.markdown("""<div style='background:#1a2535;border:1px solid #2d3748;border-radius:8px;
     padding:10px 14px;margin-bottom:12px;font-size:.84em;color:#90cdf4'>
-    💡 Legal information ke liye sawal poochhein. Jawab tabhi diya jayega jab available corpus mein relevant source mile.
+    💡 Legal information ke liye sawal poochhein. Available documents mein matching source passages dekhein.
     </div>""", unsafe_allow_html=True)
 
     if not st.session_state.chat_hist:
@@ -181,7 +196,7 @@ with tab_chat:
 with tab_ask:
     st.markdown("""<div style='background:#1a2535;border:1px solid #2d3748;border-radius:8px;
     padding:10px 14px;margin-bottom:12px;font-size:.84em;color:#90cdf4'>
-    🔍 Retrieved-source analysis — citations attached where available; verify applicability
+    🔍 Source lookup — inspect citations and verify applicability
     </div>""", unsafe_allow_html=True)
 
     if st.session_state.last_adv:
@@ -221,7 +236,7 @@ with tab_ask:
 with tab_deep:
     st.markdown("""<div style='background:#0d1b2a;border:1px solid #1e3a5f;border-radius:8px;
     padding:10px 14px;margin-bottom:12px;font-size:.84em;color:#90cdf4'>
-    🧠 Deep legal reasoning — edge cases, risks, alternatives, interpretation
+    🧠 Source review — inspect candidate passages and verify applicability
     </div>""", unsafe_allow_html=True)
 
     dq  = st.text_area("Situation detail mein describe karein:", height=90,
@@ -248,7 +263,7 @@ with tab_deep:
         c1,c2,c3 = st.columns(3)
         with c1: st.metric("Case Type", d.get("case_type","").upper())
         with c2: st.metric("Risk", f"{ri} {risk.upper()}")
-        with c3: st.metric("Timeline", d.get("timeline_estimate","N/A")[:20])
+        with c3: st.metric("Timeline", d.get("timeline_estimate","N/A").split(".", 1)[0].split(";", 1)[0])
         st.markdown(f'<div class="deep-card"><div style="font-size:.75em;color:#718096">PRIMARY LAW</div><div style="color:#90cdf4;font-weight:600">{h(d.get("primary_law"))}</div></div>',unsafe_allow_html=True)
         if d.get("laws"):
             st.markdown(" ".join(f'<span class="law-chip">{h(l)}</span>' for l in d["laws"]),unsafe_allow_html=True)
@@ -280,7 +295,7 @@ with tab_deep:
 # ══ TAB 4: NOTICE ═══════════════════════════════════════════════════════════
 with tab_notice:
     st.markdown("### 📄 Legal Notice Generator")
-    st.warning("Name and address fields are inserted locally and are not sent to the model. Facts, requested relief and any law text are sent to your configured model provider. Remove identifying details and have the draft reviewed by a qualified lawyer before sending.")
+    st.warning("The draft is assembled on the app server without a model call. Use placeholders on the public demo and have a qualified lawyer review the draft before sending.")
     adv   = st.session_state.last_adv or st.session_state.last_deep
     _map  = {"rent":"deposit_refund","consumer":"consumer_complaint","employment":"employment_termination"}
     _typs = ["deposit_refund","eviction","consumer_complaint","employment_termination","general"]
@@ -295,30 +310,30 @@ with tab_notice:
         raddr   = st.text_area("Recipient Address", height=70)
         relief  = st.text_input("Relief (e.g. ₹50,000 refund)")
     facts   = st.text_area("Key Facts", height=85, placeholder="Vacated flat 1-Jan-2025. Deposit ₹50,000. Not returned despite 3 months.")
-    laws_opts = (adv.get("laws",[]) if adv else []) or []
-    law_ref = st.selectbox("Law (verify before use)", laws_opts + ["Custom..."]) if laws_opts else st.text_input("Law reference (unverified)")
-    if law_ref == "Custom...": law_ref = st.text_input("Enter a law reference you have checked")
-    gpdf    = st.checkbox("Generate PDF")
-    if st.button("⚡ Generate Notice", type="primary"):
-        if not all([sname,saddr,rname,raddr,facts,relief]):
-            st.warning("⚠️ All fields required.")
+    law_ref = st.text_input("Law reference (optional, unverified)")
+    if st.button("Generate draft", type="primary"):
+        if not all(value.strip() for value in (sname, saddr, rname, raddr, facts, relief)):
+            st.warning("Complete all required fields.")
         else:
-            ok, retry = _rate_guard()
-            if not ok:
-                st.warning(f"⏳ Thoda ruk jao, bahut jaldi-jaldi requests bhej rahe ho. {retry} second baad phir try karo.")
-            else:
-                with st.spinner("Drafting..."):
-                    try:
-                        text = gen_notice_text(notice_type=ntype,sender_name=sname,sender_address=saddr,
-                                               recipient_name=rname,recipient_address=raddr,
-                                               facts=facts,relief=relief,law=law_ref or "applicable law")
-                        editable = st.text_area("Edit:", value=text, height=400, key="ned")
-                        if gpdf:
-                            with tempfile.NamedTemporaryFile(suffix=".pdf",delete=False) as tmp:
-                                pp = gen_notice_pdf(editable,sname,tmp.name)
-                                with open(pp,"rb") as f: st.download_button("📥 PDF",f.read(),"legal_notice.pdf","application/pdf")
-                        else: st.download_button("📥 TXT",editable,"legal_notice.txt","text/plain")
-                    except Exception as e: st.error(f"Error: {e}")
+            st.session_state["show_notice_draft"] = True
+            st.session_state["notice_draft"] = gen_notice_text(
+                notice_type=ntype, sender_name=sname, sender_address=saddr,
+                recipient_name=rname, recipient_address=raddr,
+                facts=facts, relief=relief, law=law_ref or "",
+            )
+
+    if st.session_state.get("show_notice_draft", False):
+        editable = st.text_area("Edit draft", key="notice_draft", height=400, max_chars=12000)
+        if editable.strip():
+            st.download_button("Download text", editable, "legal_notice.txt", "text/plain")
+            st.download_button(
+                "Download PDF", gen_notice_pdf_bytes(editable),
+                "legal_notice.pdf", "application/pdf",
+            )
+        st.button(
+            "Clear draft", on_click=st.session_state.update,
+            kwargs={"show_notice_draft": False, "notice_draft": ""},
+        )
 
 # ══ TAB 5: TIMELINE ══════════════════════════════════════════════════════════
 with tab_tl:

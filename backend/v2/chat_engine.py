@@ -1,6 +1,8 @@
 """Retrieval-grounded Hinglish chat with per-session memory and follow-ups."""
 import re, logging
+from backend.core.config import LLM_PROVIDER
 from backend.core.llm import call_llm
+from backend.v2.legal_advisor_v2 import get_deep_analysis
 from backend.core.security import prepare_for_prompt, sanitize_text, redact_sensitive_identifiers, MAX_QUERY_CHARS, MAX_HISTORY_CHARS
 from backend.core.injection_scanner import scan as scan_injection
 from backend.core.prompts import CHAT_SYSTEM, CHAT_USER
@@ -80,6 +82,18 @@ def chat_response(message: str, history: list[dict],
                 "suggested_action": None,
                 "detected_intent": "statute_crosswalk",
                 "citations": mapped["citations"],
+            }
+
+        if LLM_PROVIDER == "retrieval":
+            evidence = get_deep_analysis(message, case_type=case_type)
+            return {
+                "reply": evidence["analysis"] if evidence["citations"] else
+                    "Is sawal ke liye source corpus mein kaafi evidence nahi mila. Aap exact Act, section ya state/UT bata sakte hain.",
+                "quick_card": None,
+                "needs_deep_advice": False,
+                "suggested_action": None,
+                "detected_intent": intent,
+                "citations": evidence["citations"],
             }
 
         # 2. Format history

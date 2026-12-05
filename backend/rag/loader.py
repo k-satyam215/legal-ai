@@ -95,15 +95,17 @@ def initialize(
         raise FileNotFoundError(f"FAISS index not found: {faiss_path}")
 
     logger.info(f"[Loader] Loading FAISS index...")
-    _faiss_index = faiss.read_index(faiss_path)
-    logger.info(f"[Loader] FAISS: {_faiss_index.ntotal:,} vectors")
+    index = faiss.read_index(faiss_path)
+    logger.info(f"[Loader] FAISS: {index.ntotal:,} vectors")
 
     logger.info(f"[Loader] Loading SentenceTransformer: {model_name}")
-    _st_model = SentenceTransformer(model_name)
-    _st_model.max_seq_length = 256
+    model = SentenceTransformer(model_name)
+    model.max_seq_length = 256
+    offsets = _load_offset_index(jsonl_path, offsets_path)
+    meta_file = open(jsonl_path, "rb")
 
-    _meta_offsets = _load_offset_index(jsonl_path, offsets_path)
-    _meta_file = open(jsonl_path, "rb")
+    _st_model, _meta_offsets, _meta_file = model, offsets, meta_file
+    _faiss_index = index
     logger.info(f"[Loader] ✅ Ready in {time.time()-t0:.2f}s")
 
 

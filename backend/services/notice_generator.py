@@ -1,7 +1,8 @@
 """Legal notice generator — text + PDF output."""
 from io import BytesIO
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+from backend.core.telemetry import observe
 from html import escape
 from backend.core.security import sanitize_text, redact_sensitive_identifiers, MAX_QUERY_CHARS
 
@@ -16,6 +17,7 @@ except ImportError:
     REPORTLAB_AVAILABLE = False
 
 
+@observe("notice")
 def generate_notice_text(
     notice_type, sender_name, sender_address,
     recipient_name, recipient_address, facts, relief, law,
@@ -27,7 +29,7 @@ def generate_notice_text(
     facts = redact_sensitive_identifiers(sanitize_text(facts, MAX_QUERY_CHARS))
     relief = redact_sensitive_identifiers(sanitize_text(relief, 300))
     law = redact_sensitive_identifiers(sanitize_text(law, 300))
-    date = datetime.now().strftime("%d %B %Y")
+    date = datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%d %B %Y")
     paragraphs = [
         "DRAFT LEGAL NOTICE — REVIEW REQUIRED",
         f"Date: {date}",
@@ -79,6 +81,7 @@ def _write_notice_pdf(notice_text: str, destination) -> None:
 
 
 
+@observe("notice_pdf")
 def generate_notice_pdf_bytes(notice_text: str) -> bytes:
     buffer = BytesIO()
     _write_notice_pdf(notice_text, buffer)

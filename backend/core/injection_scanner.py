@@ -48,7 +48,7 @@ def _get_scanner():
             logger.info("[InjectionScanner] LLM Guard PromptInjection model loaded")
         except Exception as e:
             logger.warning(
-                f"[InjectionScanner] Unavailable ({type(e).__name__}: {e}) — "
+                f"[InjectionScanner] Unavailable ({type(e).__name__}) — "
                 "falling back to regex-only + prompt-tag defenses."
             )
             _unavailable = True
@@ -70,5 +70,5 @@ def scan(text: str) -> tuple[bool, float]:
         _, is_valid, risk_score = scanner.scan(text)
         return (not is_valid), float(risk_score)
     except Exception as e:
-        logger.warning(f"[InjectionScanner] scan() failed, treating as clean: {e}")
+        logger.warning("[InjectionScanner] Scan failed (%s)", type(e).__name__)
         return False, 0.0

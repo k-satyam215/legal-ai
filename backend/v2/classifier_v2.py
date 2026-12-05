@@ -71,5 +71,5 @@ def classify_query_v2(query: str) -> dict:
         data["confidence"] = min(float(data.get("confidence",0.75)), 0.85)
         return data
     except Exception as e:
-        logger.error(f"[Classifier] {e}")
+        logger.warning("[Classifier] Provider unavailable (%s)", type(e).__name__)
         return {"case_type":"general","confidence":0.5,"reason":"Fallback"}

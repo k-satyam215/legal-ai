@@ -1,10 +1,15 @@
 """AI Legal Advisor India — Streamlit Frontend v3"""
-import logging, os, sys, uuid
+import json, logging, os, sys, uuid
 from html import escape
-from urllib.parse import urlparse
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 import streamlit as st
 from backend.core.config import LLM_PROVIDER
+from backend.core.evidence import approved_source_url
+from backend.core.security import MAX_QUERY_CHARS, redact_sensitive_identifiers
+from backend.core.telemetry import record, snapshot
+
+logging.basicConfig()
+logging.getLogger("backend.core.telemetry").setLevel(logging.INFO)
 
 
 def h(value) -> str:
@@ -17,21 +22,16 @@ def render_citations(items: list[dict]) -> None:
     if not items:
         st.info("No source citations were attached. Treat this response as insufficiently grounded.")
         return
-    allowed_hosts = {"indiacode.nic.in", "indiankanoon.org", "ncrb.mha.gov.in", "cytrain.ncrb.gov.in"}
     with st.expander("📚 Retrieved sources — open and verify"):
         for item in items:
             title = item.get("law_name", "Source document")
             section = item.get("section", "")
             label = f"{title}{', ' + section if section else ''}"
             url = item.get("source_url", "")
-            parsed = urlparse(url)
-            host = (parsed.hostname or "").lower()
-            if parsed.scheme == "https" and (host in allowed_hosts or any(host.endswith("." + domain) for domain in allowed_hosts)):
+            if approved_source_url(url):
                 st.markdown(f"[{h(label)}]({url})")
             else:
                 st.write(label)
-                if url:
-                    st.caption(f"Unlinked source identifier: {h(url)}")
             if item.get("document_date"):
                 st.caption(f"Document date: {h(item['document_date'])}")
             if item.get("excerpt"):
@@ -101,10 +101,17 @@ def _rate_guard(max_requests: int = 20, window_seconds: int = 60) -> tuple[bool,
     tabs, shared with the FastAPI layer's limiter. Generous for real use,
     tight enough to stop a script (or an abusive user) from burning Groq
     quota/cost on this shared deployment."""
-    return is_allowed(st.session_state.sid, max_requests=max_requests, window_seconds=window_seconds)
+    allowed, retry = is_allowed(f"ui:session:{st.session_state.sid}", max_requests, window_seconds)
+    if allowed:
+        allowed, retry = is_allowed("ui:shared", 120, window_seconds)
+    if not allowed:
+        record("ui_guard", "rate_limited")
+    return allowed, retry
+
 
 for k, v in [("chat_hist",[]),("last_adv",None),("last_deep",None),("sid",str(uuid.uuid4())[:12])]:
     if k not in st.session_state: st.session_state[k] = v
+st.session_state.chat_hist = st.session_state.chat_hist[-40:]
 
 # ── Sidebar ───────────────────────────────────────────────────────────────────
 with st.sidebar:
@@ -141,7 +148,7 @@ if not READY:
 if not INDEX_READY:
     st.info("Document search is temporarily unavailable. Section crosswalk, notice drafts and the checklist are still available.")
 
-tab_chat, tab_ask, tab_deep, tab_notice, tab_tl = st.tabs(["💬 Chat","🔍 Quick Analysis","🧠 Deep Analysis","📄 Notice","📅 Timeline"])
+tab_chat, tab_ask, tab_deep, tab_notice, tab_tl, tab_ops = st.tabs(["💬 Chat", "🔍 Quick Analysis", "🧠 Deep Analysis", "📄 Notice", "📅 Timeline", "Observability"])
 
 # ══ TAB 1: CHAT ═══════════════════════════════════════════════════════════════
 with tab_chat:
@@ -178,9 +185,10 @@ with tab_chat:
             st.session_state.chat_hist.append({"role":"assistant","content":res["reply"],"qc":res.get("quick_card"),"nd":res.get("needs_deep_advice"),"citations":res.get("citations",[])})
         st.rerun()
 
-    inp = st.chat_input("Apna legal issue likho...")
+    inp = st.chat_input("Apna legal issue likho...", max_chars=MAX_QUERY_CHARS)
     if inp:
         inp = inp.strip()
+        inp = redact_sensitive_identifiers(inp[:MAX_QUERY_CHARS])
         st.session_state.chat_hist.append({"role":"user","content":inp})
         ok, retry = _rate_guard()
         if not ok:
@@ -343,3 +351,35 @@ with tab_tl:
         for item in gen_timeline("general", "", ""):
             with st.expander(f"{item['phase']} — {item['title']}"):
                 st.write(item["description"])
+
+
+with tab_ops:
+    st.subheader("Workflow observability")
+    st.caption("This running instance only. Latency is p95 over up to 256 timed events per workflow. Counts reset when the process restarts.")
+    st.button("Refresh metrics")
+    report = snapshot()
+    workflows = report["workflows"]
+    if not workflows:
+        st.info("Run a lookup, analysis, or notice draft to see metrics.")
+    else:
+        counts = {}
+        for row in workflows.values():
+            for outcome, count in row["outcomes"].items():
+                counts[outcome] = counts.get(outcome, 0) + count
+
+        col_source, col_abstain, col_guard, col_error = st.columns(4)
+        col_source.metric("Cited results", counts.get("sources", 0) + counts.get("crosswalk", 0))
+        col_abstain.metric("Abstentions", counts.get("abstained", 0))
+        col_guard.metric("Blocked or limited", counts.get("blocked", 0) + counts.get("rate_limited", 0))
+        col_error.metric("Workflow errors", counts.get("error", 0))
+        rows = [
+            {"Workflow": workflow.replace("_", " ").title(),
+             "Events": row["total"], "p95 (ms)": row["p95_ms"],
+             "Timed samples": row["latency_samples"],
+             "Decisions": ", ".join(f"{key.replace('_', ' ')}: {value}" for key, value in sorted(row["outcomes"].items()))}
+            for workflow, row in workflows.items()
+        ]
+        st.dataframe(rows, hide_index=True, use_container_width=True)
+        st.download_button("Export metrics JSON", json.dumps(report, indent=2),
+                           "legal-ai-metrics.json", "application/json")
+    st.caption("Telemetry contains aggregate workflow counts and timings. It does not include questions, drafts or session identifiers.")

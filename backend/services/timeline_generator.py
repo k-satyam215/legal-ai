@@ -1,5 +1,7 @@
 """Privacy-preserving case-preparation checklist; does not predict legal dates."""
 
+from backend.core.telemetry import observe
+
 _CHECKLIST = [
     {"phase": "Preparation", "title": "Organize records", "description": "Keep relevant agreements, receipts, messages and official documents together. Redact copies before sharing them.", "estimated_days_from_start": None, "is_critical": False},
     {"phase": "Preparation", "title": "Write a dated fact summary", "description": "List events in order and separate what you know from what you assume.", "estimated_days_from_start": None, "is_critical": False},
@@ -8,6 +10,7 @@ _CHECKLIST = [
 ]
 
 
+@observe("checklist")
 def generate_timeline(case_type: str, facts: str, outcome: str) -> list[dict]:
     # Keep the signature for the current API/UI, but do not transmit legal facts
     # or generate deadlines/outcome forecasts from model memory.

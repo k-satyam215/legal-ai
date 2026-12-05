@@ -46,14 +46,14 @@ def call_llm(messages, model=LLM_MODEL, temperature=LLM_TEMPERATURE,
             # SDK/model rejected a kwarg (e.g. old SDK, or model without reasoning support).
             # Drop reasoning_effort once and retry immediately instead of burning all retries.
             if use_reasoning and "reasoning_effort" in str(e):
-                logger.warning(f"[LLM] reasoning_effort not accepted, retrying without it: {e}")
+                logger.warning("[LLM] reasoning_effort not accepted, retrying without it")
                 use_reasoning = False
                 continue
-            logger.warning(f"[LLM] Attempt {attempt}/{retries}: {e}")
+            logger.warning("[LLM] Attempt %s/%s failed (%s)", attempt, retries, type(e).__name__)
             if attempt < retries: time.sleep(backoff**attempt)
             else: raise RuntimeError(f"LLM failed after {retries} retries: {e}") from e
         except Exception as e:
-            logger.warning(f"[LLM] Attempt {attempt}/{retries}: {e}")
+            logger.warning("[LLM] Attempt %s/%s failed (%s)", attempt, retries, type(e).__name__)
             if attempt < retries: time.sleep(backoff**attempt)
             else: raise RuntimeError(f"LLM failed after {retries} retries: {e}") from e
     return ""

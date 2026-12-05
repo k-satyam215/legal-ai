@@ -183,3 +183,25 @@ Before claiming legal-accuracy results, obtain independent legal review, freeze 
 - ML injection detection is probabilistic; it reduces risk but is not a guarantee. It is one layer, not the only one.
 - Corpus coverage, amendments, state-specific rules, source licensing and qualified review remain operational responsibilities. A source URL alone does not establish that a passage is current or applicable.
 - The eight-example smoke suite is too small to support legal-correctness claims. Maintain a separately reviewed frozen benchmark before making performance claims.
+
+## Evidence policy and observability
+
+The hosted mode returns an official NCRB table correspondence or excerpts from candidate
+sources. Candidate passages must share at least two non-boilerplate terms with the question
+and use a public HTTPS URL from the configured corpus host allowlist. This is a conservative
+retrieval check. Verify the full source, date and jurisdiction independently. When no source
+passes the check, the workflow abstains. The notice template and checklist do not call a model.
+The optional Groq/local generation modes are outside the hosted source-only policy.
+
+Open **Observability** to see workflow outcomes, rolling p95 latency, and JSON export.
+The same workflow counters are available in FastAPI's `GET /metrics` under `workflow_telemetry`.
+Structured application logs contain a fixed workflow name, decision and duration. The metrics
+and events omit questions, drafts, addresses and session identifiers. Counts are per running
+process and reset on restart. p95 uses the most recent 256 timed events per workflow. The
+Streamlit session cap is 20 guarded requests per minute, with an additional shared ceiling of
+120 per minute per process.
+
+The offline release checks cover source URL policy, relevant and unrelated candidate passages,
+crosswalk outcomes, retrieval errors, bounded concurrent telemetry, and notice draft and PDF
+generation. Run `python -m pytest -q`. These checks exercise engineering behavior and do not
+measure legal accuracy.

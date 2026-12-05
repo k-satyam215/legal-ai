@@ -6,6 +6,7 @@ from backend.v2.router_v2 import route_query_v2, route_deep_analysis
 from backend.v2.classifier_v2 import classify_query_v2
 from backend.v2.chat_engine import chat_response
 from backend.core.injection_scanner import scan as scan_injection
+from backend.core.telemetry import record
 from backend.core.security import redact_sensitive_identifiers
 from backend.services.notice_generator import generate_notice_text, generate_notice_pdf_bytes
 from backend.services.timeline_generator import generate_timeline
@@ -27,6 +28,7 @@ def _reject_if_injection(*texts) -> None:
             continue
         is_inj, score = scan_injection(t)
         if is_inj:
+            record("api_guard", "blocked")
             logger.warning("[Routes] Blocked suspected prompt injection (score=%.2f)", score)
             raise HTTPException(
                 status_code=400,
@@ -40,7 +42,7 @@ def _s(text: str) -> str:
 def _internal_error(endpoint: str, request: Request | None = None) -> HTTPException:
     """Log diagnostics server-side without exposing implementation details."""
     request_id = getattr(getattr(request, "state", None), "request_id", "?")
-    logger.exception("Unhandled error in %s [request_id=%s]", endpoint, request_id)
+    logger.error("Unhandled error in %s [request_id=%s]", endpoint, request_id)
     return HTTPException(
         status_code=500,
         detail={"error": "Unable to process the request right now.", "request_id": request_id},

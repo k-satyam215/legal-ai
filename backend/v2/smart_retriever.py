@@ -4,6 +4,7 @@ smart_retriever.py v4 — MMR + law-section priority + intent expansion.
 import re, time, hashlib, logging
 from collections import defaultdict
 from backend.rag.retriever import retrieve
+from backend.core.telemetry import observe
 from backend.v2.query_understanding import QueryContext
 
 logger = logging.getLogger(__name__)
@@ -74,6 +75,7 @@ def _mmr(docs: list[dict], k: int, lam: float = 0.7) -> list[dict]:
         if best_d: selected.append(best_d); candidates.remove(best_d)
     return selected
 
+@observe("retrieval")
 def smart_retrieve(ctx: QueryContext, final_k: int = FINAL_TOP_K) -> list[dict]:
     t0   = time.perf_counter()
     docs = retrieve(ctx.primary_query, top_k=FAISS_TOP_K)

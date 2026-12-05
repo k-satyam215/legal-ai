@@ -10,6 +10,7 @@ All ChatGPT gaps fixed:
 """
 import json, re, logging
 from backend.core.config import LLM_PROVIDER
+from backend.core.evidence import approved_source_url, evidence_candidates
 from backend.core.llm import call_llm
 from backend.core.security import prepare_for_prompt, sanitize_text, MAX_QUERY_CHARS, MAX_CONTEXT_CHARS
 from backend.core.security import redact_sensitive_identifiers
@@ -109,7 +110,7 @@ def _grounded_citations(docs: list[dict]) -> list[dict]:
         source = meta.get("source", "")
         section = meta.get("section", "")
         key = (source, section, law)
-        if not law or not source or key in seen:
+        if not law or not approved_source_url(source) or key in seen:
             continue
         seen.add(key)
         text = doc.get("text", "").strip()
@@ -223,7 +224,7 @@ def get_legal_advice_v2(query: str, case_type: str = "general") -> dict:
     """Return structured analysis, or source review in retrieval mode."""
     if LLM_PROVIDER == "retrieval":
         review = get_deep_analysis(query, case_type)
-        return {key: review[key] for key in _FALLBACK}
+        return {key: review[key] for key in (*_FALLBACK, "_outcome") if key in review}
     query = redact_sensitive_identifiers(sanitize_text(query, MAX_QUERY_CHARS))
     is_inj, score = scan_injection(query)
     if is_inj:
@@ -231,6 +232,7 @@ def get_legal_advice_v2(query: str, case_type: str = "general") -> dict:
         fb = dict(_FALLBACK); fb["case_type"] = case_type
         fb["issue"] = "Request could not be processed as a legal query."
         fb["analysis"] = "Please describe your legal issue in plain language."
+        fb["_outcome"] = "blocked"
         return _enrich(fb, case_type)
     try:
         ctx     = understand_query(query, case_type=case_type)
@@ -257,8 +259,8 @@ def get_legal_advice_v2(query: str, case_type: str = "general") -> dict:
         data = _normalize_keys(data, case_type, is_deep=False)
         return _validate(data, case_type, docs, is_deep=False)
     except Exception as e:
-        logger.error(f"[LegalAdvisor] {type(e).__name__}: {e} | raw_len={len(locals().get('raw','') or '')}")
-        fb = dict(_FALLBACK); fb["case_type"] = case_type
+        logger.warning("[LegalAdvisor] Generation unavailable (%s)", type(e).__name__)
+        fb = dict(_FALLBACK, case_type=case_type, _outcome="error")
         return _enrich(fb, case_type)
 
 # ─── Deep ─────────────────────────────────────────────────────────────────────
@@ -274,18 +276,13 @@ def get_deep_analysis(query: str, case_type: str = "general", extra_context: str
         fb = dict(_DEEP_FALLBACK); fb["case_type"] = case_type
         fb["issue"] = "Request could not be processed as a legal query."
         fb["analysis"] = "Please describe your legal issue in plain language."
+        fb["_outcome"] = "blocked"
         return _enrich(fb, case_type, is_deep=True)
     data = dict(_DEEP_FALLBACK, case_type=case_type)
     try:
         context = understand_query(f"{query} {extra_context}".strip(), case_type=case_type)
-        terms = set(re.findall(r"[^\W\d_]{4,}", context.cleaned, re.UNICODE))
-        terms -= {"that", "with", "from", "this", "have", "what", "were", "their",
-                  "about", "legal", "case", "could", "should", "fictional"}
-        candidates = []
-        for doc in smart_retrieve(context, final_k=4):
-            passage_terms = set(re.findall(r"[^\W\d_]{4,}", doc.get("text", "").lower(), re.UNICODE))
-            if len(terms & passage_terms) >= 2:
-                candidates.append(doc)
+        documents = smart_retrieve(context, final_k=4)
+        candidates = evidence_candidates(context.cleaned, documents)
         citations = _grounded_citations(candidates)
         if citations:
             data.update(
@@ -299,4 +296,5 @@ def get_deep_analysis(query: str, case_type: str = "general", extra_context: str
             )
     except Exception as exc:
         logger.warning("[DeepAnalysis] Source retrieval unavailable (%s)", type(exc).__name__)
+        data["_outcome"] = "error"
     return data

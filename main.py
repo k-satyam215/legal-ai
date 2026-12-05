@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from backend.api.routes import router
+from backend.core.telemetry import record, snapshot
 from backend.core.rate_limit import is_allowed, stats as rate_limit_stats
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
@@ -65,6 +66,7 @@ async def mw(request: Request, call_next):
         allowed, retry_after = is_allowed(client_ip)
         if not allowed:
             _metrics["rate_limited_requests"] += 1
+            record("api_guard", "rate_limited")
             logger.warning(f"[RateLimit] {client_ip} blocked on {request.url.path} (retry_after={retry_after}s)")
             return JSONResponse(
                 status_code=429,
@@ -107,4 +109,5 @@ def health():
         return JSONResponse(status_code=503, content={"status":"unhealthy","error":str(e)})
 
 @app.get("/metrics")
-def metrics(): return dict(_metrics)
+def metrics():
+    return {**_metrics, "workflow_telemetry": snapshot()}

@@ -1,8 +1,9 @@
 """Retrieval-grounded Hinglish chat with per-session memory and follow-ups."""
 import re, logging
 from backend.core.config import LLM_PROVIDER
+from backend.core.telemetry import observe
 from backend.core.llm import call_llm
-from backend.v2.legal_advisor_v2 import get_deep_analysis
+from backend.v2.legal_advisor_v2 import _grounded_citations, get_deep_analysis
 from backend.core.security import prepare_for_prompt, sanitize_text, redact_sensitive_identifiers, MAX_QUERY_CHARS, MAX_HISTORY_CHARS
 from backend.core.injection_scanner import scan as scan_injection
 from backend.core.prompts import CHAT_SYSTEM, CHAT_USER
@@ -37,27 +38,7 @@ def _detect_intent(msg: str) -> str | None:
     return None
 
 
-def _citations_from_docs(docs: list[dict]) -> list[dict]:
-    citations, seen = [], set()
-    for doc in docs:
-        meta = doc.get("metadata", {})
-        law = meta.get("law_name", "")
-        source = meta.get("source", "")
-        section = meta.get("section", "")
-        key = (law, source, section)
-        if not law or not source or key in seen:
-            continue
-        seen.add(key)
-        citations.append({
-            "law_name": law,
-            "section": section if section not in ("General", "Full Act", "Full Judgment") else "",
-            "source_url": source,
-            "document_date": meta.get("date", ""),
-            "excerpt": doc.get("text", "")[:360],
-        })
-    return citations[:5]
-
-
+@observe("chat")
 def chat_response(message: str, history: list[dict],
                   case_type: str = "general", session_id: str = "default") -> dict:
     try:
@@ -66,7 +47,7 @@ def chat_response(message: str, history: list[dict],
         is_inj, score = scan_injection(message)
         if is_inj:
             logger.warning(f"[Chat] Blocked suspected prompt injection (score={score:.2f})")
-            return {"reply":"I can only help with legal questions. Please describe your legal issue in plain language.",
+            return {"_outcome":"blocked","reply":"I can only help with legal questions. Please describe your legal issue in plain language.",
                     "quick_card":None,"needs_deep_advice":False,"suggested_action":None,"detected_intent":None}
         # Known intents are labels only. They never trigger hard-coded legal
         # advice; every legal response must pass through retrieval.
@@ -81,6 +62,7 @@ def chat_response(message: str, history: list[dict],
                 "needs_deep_advice": False,
                 "suggested_action": None,
                 "detected_intent": "statute_crosswalk",
+                "_outcome": "crosswalk",
                 "citations": mapped["citations"],
             }
 
@@ -94,6 +76,7 @@ def chat_response(message: str, history: list[dict],
                 "suggested_action": None,
                 "detected_intent": intent,
                 "citations": evidence["citations"],
+                "_outcome": evidence.get("_outcome", "sources" if evidence["citations"] else "abstained"),
             }
 
         # 2. Format history
@@ -124,7 +107,7 @@ def chat_response(message: str, history: list[dict],
                 "citations": [],
             }
         context = build_optimized_context(docs, max_chars=900)
-        citations = _citations_from_docs(docs)
+        citations = _grounded_citations(docs)
 
         # 4. LLM call
         raw = call_llm(
@@ -154,6 +137,6 @@ def chat_response(message: str, history: list[dict],
             "citations": citations,
         }
     except Exception as e:
-        logger.error(f"[Chat] {e}")
-        return {"reply":"A technical error occurred. Please try again.",
+        logger.warning("[Chat] Workflow unavailable (%s)", type(e).__name__)
+        return {"_outcome":"error","reply":"A technical error occurred. Please try again.",
                 "quick_card":None,"needs_deep_advice":False,"suggested_action":None,"detected_intent":None,"citations":[]}

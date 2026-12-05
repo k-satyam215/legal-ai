@@ -2,7 +2,10 @@
 import json
 import logging
 from collections import Counter, defaultdict, deque
+from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import wraps
+from uuid import uuid4
 from math import ceil
 from threading import Lock
 from time import perf_counter
@@ -11,6 +14,17 @@ logger = logging.getLogger(__name__)
 _lock = Lock()
 _counts = defaultdict(Counter)
 _latencies = defaultdict(lambda: deque(maxlen=256))
+_active_trace = ContextVar("legal_ai_trace", default=None)
+
+
+@contextmanager
+def workflow_trace(trace_id: str | None = None):
+    trace = {"trace_id": trace_id or uuid4().hex, "spans": []}
+    token = _active_trace.set(trace)
+    try:
+        yield trace
+    finally:
+        _active_trace.reset(token)
 
 _OPERATIONS = frozenset({"chat", "quick_analysis", "source_review", "notice", "notice_pdf", "checklist",
                          "retrieval", "api_guard", "ui_guard"})
@@ -25,8 +39,14 @@ def record(operation: str, outcome: str, duration_ms: float | None = None) -> No
         _counts[operation][outcome] += 1
         if duration_ms is not None:
             _latencies[operation].append(duration_ms)
-    logger.info(json.dumps({"event": "legal_ai_workflow", "operation": operation,
-                            "outcome": outcome, "duration_ms": duration_ms}))
+    event = {"event": "legal_ai_workflow", "operation": operation,
+             "outcome": outcome, "duration_ms": duration_ms}
+    trace = _active_trace.get()
+    if trace is not None:
+        event["trace_id"] = trace["trace_id"]
+        if len(trace["spans"]) < 16:
+            trace["spans"].append({key: event[key] for key in ("operation", "outcome", "duration_ms")})
+    logger.info(json.dumps(event))
 
 
 def observe(operation: str):

@@ -205,3 +205,23 @@ The offline release checks cover source URL policy, relevant and unrelated candi
 crosswalk outcomes, retrieval errors, bounded concurrent telemetry, and notice draft and PDF
 generation. Run `python -m pytest -q`. These checks exercise engineering behavior and do not
 measure legal accuracy.
+
+### Cross-reference release evaluation
+
+Run `python -m data_pipeline.evaluation.crosswalk_regression` for a JSON report.
+The checked-in 48 synthetic cases cover English, Hinglish, Devanagari, reverse
+lookups, multiple valid rows, conflicting references, and queries outside the
+correspondence feature. Expected sections are frozen from the checked-in NCRB
+table snapshot. The regression test runs in the existing CI suite and checks
+the returned rows, source provenance and the reference-only caveat.
+
+This checks implementation behavior against the bundled table, including
+section matching and multilingual parsing. It does not independently validate
+the source table or measure general legal Q&A, FAISS recall or legal accuracy.
+
+After a Chat, Quick Analysis or Source Review request, open **Observability →
+Latest request in this session** to inspect its opaque trace ID and workflow
+timings. The UI keeps the latest trace in the requesting session. Log events
+share the same ID across observed spans and carry operation, decision and
+duration, without request text. FastAPI groups observed spans under its
+`X-Request-ID`. Aggregate metrics remain process-local.

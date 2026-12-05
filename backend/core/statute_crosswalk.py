@@ -9,6 +9,7 @@ import json
 import re
 from functools import lru_cache
 from pathlib import Path
+from unicodedata import decimal, normalize
 
 
 _DATA = Path(__file__).resolve().parent / "data" / "statute_crosswalk.jsonl"
@@ -20,13 +21,30 @@ _REF_RE = re.compile(r"\b(IPC|BNS|CrPC|BNSS)\s*(?:section\s*)?(\d+[A-Za-z]?(?:\s
 _MAPPING_INTENT = re.compile(
     r"\b(correspond(?:ing)?|cross.?walk|map(?:ping)?|equivalent|replacement|"
     r"old law|new law|current section|which section|what section|vs\.?|"
-    r"kaunsa|kaun sa|kis section|naya section|badla|ke badle)\b",
+    r"kaunsa|kaun sa|kis section|naya section|badla|ke badle)\b|समकक्ष|कौन\s*सी\s*धारा|के\s*बदले",
     re.I,
 )
 
 
+_DEVANAGARI_CODES = re.compile(
+    r"(भारतीय न्याय संहिता|भारतीय दंड संहिता|भारतीय दण्ड संहिता|भारतीय नागरिक सुरक्षा संहिता|दंड प्रक्रिया संहिता|आईपीसी|बीएनएसएस|बीएनएस|सीआरपीसी)\s*(?:की\s+)?(?:धारा\s*)?"
+)
+_CODE_NAMES = {
+    "भारतीय न्याय संहिता": "BNS", "भारतीय दंड संहिता": "IPC", "भारतीय दण्ड संहिता": "IPC",
+    "भारतीय नागरिक सुरक्षा संहिता": "BNSS", "दंड प्रक्रिया संहिता": "CrPC",
+    "आईपीसी": "IPC", "बीएनएसएस": "BNSS", "बीएनएस": "BNS", "सीआरपीसी": "CrPC",
+}
+
+
+def _normalize_query(query: str) -> str:
+    normalized = normalize("NFKC", query)
+    normalized = "".join(str(decimal(char)) if char.isdecimal() else char for char in normalized)
+    normalized = _DEVANAGARI_CODES.sub(lambda match: " " + _CODE_NAMES[match.group(1)] + " ", normalized)
+    return re.sub(r"(IPC|BNS|BNSS|CrPC)\s*धारा\s*", r"\1 section ", normalized, flags=re.I)
+
+
 def _norm_section(value: str) -> str:
-    return re.sub(r"\s+", "", value).upper()
+    return re.sub(r"\s+", "", value).upper().removesuffix("(CHANGE)")
 
 
 def _section_matches(query_section: str, table_section: str) -> bool:
@@ -46,6 +64,7 @@ def load_crosswalk() -> list[dict]:
 
 def lookup_crosswalk(query: str, limit: int = 5) -> list[dict]:
     """Return source rows only for explicit IPC/BNS or CrPC/BNSS mapping asks."""
+    query = _normalize_query(query)
     refs = [(code.upper(), _norm_section(section)) for code, section in _REF_RE.findall(query)]
     codes = {code for code, _ in refs}
     bns_family = bool(codes & {"IPC", "BNS"})

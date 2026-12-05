@@ -1,0 +1,48 @@
+{"id": "xw-01", "group": "English", "query": "What is the BNS equivalent of IPC section 34?", "sections": ["BNS 3(5) ↔ IPC 34"], "source": "SectionTableBNS.html"}
+{"id": "xw-02", "group": "Hinglish", "query": "IPC section 120B ka BNS naya section kaunsa hai?", "sections": ["BNS 61(2) ↔ IPC 120B"], "source": "SectionTableBNS.html"}
+{"id": "xw-03", "group": "Reverse lookup", "query": "Map BNS section 100 to the old IPC section.", "sections": ["BNS 100 ↔ IPC 299"], "source": "SectionTableBNS.html"}
+{"id": "xw-04", "group": "English", "query": "What is the BNS equivalent of IPC section 302?", "sections": ["BNS 103 ↔ IPC 302"], "source": "SectionTableBNS.html"}
+{"id": "xw-05", "group": "Hinglish", "query": "IPC section 304A ka BNS naya section kaunsa hai?", "sections": ["BNS 106 ↔ IPC 304A"], "source": "SectionTableBNS.html"}
+{"id": "xw-06", "group": "Reverse lookup", "query": "Map BNS section 109 to the old IPC section.", "sections": ["BNS 109 ↔ IPC 307"], "source": "SectionTableBNS.html"}
+{"id": "xw-07", "group": "English", "query": "What is the BNS equivalent of IPC section 323?", "sections": ["BNS 115(2) ↔ IPC 323"], "source": "SectionTableBNS.html"}
+{"id": "xw-08", "group": "Hinglish", "query": "IPC section 354 ka BNS naya section kaunsa hai?", "sections": ["BNS 74 ↔ IPC 354"], "source": "SectionTableBNS.html"}
+{"id": "xw-09", "group": "Reverse lookup", "query": "Map BNS section 75 to the old IPC section.", "sections": ["BNS 75 ↔ IPC 354A"], "source": "SectionTableBNS.html"}
+{"id": "xw-10", "group": "English", "query": "What is the BNS equivalent of IPC section 376?", "sections": ["BNS 64 ↔ IPC 376", "BNS 65 ↔ IPC 376(3)"], "source": "SectionTableBNS.html"}
+{"id": "xw-11", "group": "Hinglish", "query": "IPC section 392 ka BNS naya section kaunsa hai?", "sections": ["BNS 309(4) ↔ IPC 392"], "source": "SectionTableBNS.html"}
+{"id": "xw-12", "group": "Reverse lookup", "query": "Map BNS section 316(2) to the old IPC section.", "sections": ["BNS 316(2) ↔ IPC 406"], "source": "SectionTableBNS.html"}
+{"id": "xw-13", "group": "English", "query": "What is the BNS equivalent of IPC section 420?", "sections": ["BNS 318(4) ↔ IPC 420"], "source": "SectionTableBNS.html"}
+{"id": "xw-14", "group": "Hinglish", "query": "IPC section 500 ka BNS naya section kaunsa hai?", "sections": ["BNS 356(2) ↔ IPC 500"], "source": "SectionTableBNS.html"}
+{"id": "xw-15", "group": "Reverse lookup", "query": "Map BNS section 351(2) to the old IPC section.", "sections": ["BNS 351(2) ↔ IPC 506"], "source": "SectionTableBNS.html"}
+{"id": "xw-16", "group": "English", "query": "What is the BNSS equivalent of CrPC section 41A?", "sections": ["BNSS 35(3) ↔ CrPC 41A"], "source": "SectionTableBNSS.html"}
+{"id": "xw-17", "group": "Hinglish", "query": "CrPC section 125 ka BNSS naya section kaunsa hai?", "sections": ["BNSS 144 ↔ CrPC 125"], "source": "SectionTableBNSS.html"}
+{"id": "xw-18", "group": "Reverse lookup", "query": "Map BNSS section 163 to the old CrPC section.", "sections": ["BNSS 163 ↔ CrPC 144"], "source": "SectionTableBNSS.html"}
+{"id": "xw-19", "group": "English", "query": "What is the BNSS equivalent of CrPC section 154?", "sections": ["BNSS 173 ↔ CrPC 154"], "source": "SectionTableBNSS.html"}
+{"id": "xw-20", "group": "Hinglish", "query": "CrPC section 156(3) ka BNSS naya section kaunsa hai?", "sections": ["BNSS 175(3) ↔ CrPC 156(3)"], "source": "SectionTableBNSS.html"}
+{"id": "xw-21", "group": "Reverse lookup", "query": "Map BNSS section 180 to the old CrPC section.", "sections": ["BNSS 180 ↔ CrPC 161"], "source": "SectionTableBNSS.html"}
+{"id": "xw-22", "group": "English", "query": "What is the BNSS equivalent of CrPC section 164?", "sections": ["BNSS 183 ↔ CrPC 164"], "source": "SectionTableBNSS.html"}
+{"id": "xw-23", "group": "Hinglish", "query": "CrPC section 167 ka BNSS naya section kaunsa hai?", "sections": ["BNSS 187 ↔ CrPC 167"], "source": "SectionTableBNSS.html"}
+{"id": "xw-24", "group": "Reverse lookup", "query": "Map BNSS section 193 to the old CrPC section.", "sections": ["BNSS 193 ↔ CrPC 173"], "source": "SectionTableBNSS.html"}
+{"id": "xw-25", "group": "English", "query": "What is the BNSS equivalent of CrPC section 190?", "sections": ["BNSS 210 ↔ CrPC 190"], "source": "SectionTableBNSS.html"}
+{"id": "xw-26", "group": "Hinglish", "query": "CrPC section 200 ka BNSS naya section kaunsa hai?", "sections": ["BNSS 223 ↔ CrPC 200"], "source": "SectionTableBNSS.html"}
+{"id": "xw-27", "group": "Reverse lookup", "query": "Map BNSS section 351 to the old CrPC section.", "sections": ["BNSS 351 ↔ CrPC 313"], "source": "SectionTableBNSS.html"}
+{"id": "xw-28", "group": "English", "query": "What is the BNSS equivalent of CrPC section 320?", "sections": ["BNSS 359 ↔ CrPC 320"], "source": "SectionTableBNSS.html"}
+{"id": "xw-29", "group": "Hinglish", "query": "CrPC section 438 ka BNSS naya section kaunsa hai?", "sections": ["BNSS 482 ↔ CrPC 438"], "source": "SectionTableBNSS.html"}
+{"id": "xw-30", "group": "Reverse lookup", "query": "Map BNSS section 483 to the old CrPC section.", "sections": ["BNSS 483 ↔ CrPC 439"], "source": "SectionTableBNSS.html"}
+{"id": "xw-31", "group": "Devanagari", "query": "आईपीसी की धारा ४२० का समकक्ष बीएनएस में क्या है?", "sections": ["BNS 318(4) ↔ IPC 420"], "source": "SectionTableBNS.html"}
+{"id": "xw-32", "group": "Devanagari", "query": "भारतीय दंड संहिता धारा ३०२ के बदले बीएनएस में कौन सी धारा है?", "sections": ["BNS 103 ↔ IPC 302"], "source": "SectionTableBNS.html"}
+{"id": "xw-33", "group": "Devanagari", "query": "सीआरपीसी धारा १५४ की समकक्ष बीएनएसएस धारा बताइए।", "sections": ["BNSS 173 ↔ CrPC 154"], "source": "SectionTableBNSS.html"}
+{"id": "xw-34", "group": "Devanagari", "query": "CrPC धारा ४३८ का समकक्ष BNSS में?", "sections": ["BNSS 482 ↔ CrPC 438"], "source": "SectionTableBNSS.html"}
+{"id": "xw-35", "group": "Devanagari", "query": "बीएनएस धारा ३१८(४) का आईपीसी में समकक्ष क्या है?", "sections": ["BNS 318(4) ↔ IPC 420"], "source": "SectionTableBNS.html"}
+{"id": "xw-36", "group": "Devanagari", "query": "बीएनएसएस धारा १७५(३) का सीआरपीसी में समकक्ष क्या है?", "sections": ["BNSS 175(3) ↔ CrPC 156(3)"], "source": "SectionTableBNSS.html"}
+{"id": "xw-37", "group": "Multiple rows", "query": "BNS equivalent of IPC section 498A?", "sections": ["BNS 85 ↔ IPC 498A", "BNS 86 ↔ IPC 498A"], "source": "SectionTableBNS.html"}
+{"id": "xw-38", "group": "Exact pair", "query": "Does BNS 318(4) map to IPC 420?", "sections": ["BNS 318(4) ↔ IPC 420"], "source": "SectionTableBNS.html"}
+{"id": "xw-39", "group": "No correspondence", "query": "What is the BNS equivalent of IPC section 99999?", "sections": [], "source": ""}
+{"id": "xw-40", "group": "No correspondence", "query": "Map BNS section 318(99) to IPC.", "sections": [], "source": ""}
+{"id": "xw-41", "group": "No correspondence", "query": "Map IPC 420 and CrPC 154 to the new law.", "sections": [], "source": ""}
+{"id": "xw-42", "group": "No correspondence", "query": "Does BNS 318(4) map to IPC 302?", "sections": [], "source": ""}
+{"id": "xw-43", "group": "No correspondence", "query": "What does IPC section 420 say?", "sections": [], "source": ""}
+{"id": "xw-44", "group": "No correspondence", "query": "What does BNSS section 173 say?", "sections": [], "source": ""}
+{"id": "xw-45", "group": "No correspondence", "query": "What is the equivalent tax filing deadline?", "sections": [], "source": ""}
+{"id": "xw-46", "group": "No correspondence", "query": "Tell me about my tenancy deposit in Delhi.", "sections": [], "source": ""}
+{"id": "xw-47", "group": "No correspondence", "query": "Map an unknown code section 123 to the new law.", "sections": [], "source": ""}
+{"id": "xw-48", "group": "No correspondence", "query": "", "sections": [], "source": ""}

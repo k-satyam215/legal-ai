@@ -1,12 +1,13 @@
 """AI Legal Advisor India — Streamlit Frontend v3"""
 import json, logging, os, sys, uuid
 from html import escape
+from urllib.parse import urlsplit
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 import streamlit as st
 from backend.core.config import LLM_PROVIDER
 from backend.core.evidence import approved_source_url
 from backend.core.security import MAX_QUERY_CHARS, redact_sensitive_identifiers
-from backend.core.telemetry import record, snapshot
+from backend.core.telemetry import record, snapshot, workflow_trace
 
 logging.basicConfig()
 logging.getLogger("backend.core.telemetry").setLevel(logging.INFO)
@@ -22,20 +23,34 @@ def render_citations(items: list[dict]) -> None:
     if not items:
         st.info("No source citations were attached. Treat this response as insufficiently grounded.")
         return
-    with st.expander("📚 Retrieved sources — open and verify"):
+    with st.expander("Evidence and source links"):
         for item in items:
-            title = item.get("law_name", "Source document")
+            title = item.get("law_name") or "Source document"
             section = item.get("section", "")
-            label = f"{title}{', ' + section if section else ''}"
             url = item.get("source_url", "")
+            st.text(title)
+            if section:
+                st.text(section)
             if approved_source_url(url):
-                st.markdown(f"[{h(label)}]({url})")
-            else:
-                st.write(label)
-            if item.get("document_date"):
-                st.caption(f"Document date: {h(item['document_date'])}")
+                host = urlsplit(url).hostname
+                source_type = (
+                    "Official cross-reference" if "ncrb" in host else
+                    "Statutory text" if "indiacode" in host else "Legal archive"
+                )
+                date = item.get("document_date")
+                st.caption(f"{source_type} · {host}" + (f" · Source date: {date}" if date else ""))
+                st.markdown(f"[Open original source]({url})")
             if item.get("excerpt"):
-                st.caption(h(item["excerpt"]))
+                st.text(item["excerpt"])
+            st.divider()
+
+
+def run_traced(workflow, *args, **kwargs):
+    with workflow_trace() as trace:
+        result = workflow(*args, **kwargs)
+    st.session_state["latest_workflow_trace"] = trace
+    return result
+
 
 st.set_page_config(page_title="AI Legal Advisor — India", page_icon="⚖️",
                    layout="wide", initial_sidebar_state="expanded")
@@ -122,7 +137,11 @@ with st.sidebar:
     </div>""", unsafe_allow_html=True)
     st.divider()
     st.markdown("**💬 Quick Examples**")
-    for ex in ["What is the BNS equivalent of IPC section 420?", "IPC section 420 ka BNS equivalent kya hai?"]:
+    for ex in [
+        "What is the BNS equivalent of IPC section 420?",
+        "IPC section 420 ka BNS equivalent kya hai?",
+        "आईपीसी की धारा ४२० का समकक्ष बीएनएस में क्या है?",
+    ]:
         if st.button(ex, key=f"sb_{ex}", use_container_width=True):
             st.session_state.chat_hist.append({"role":"user","content":ex})
             st.session_state._pend = ex
@@ -181,7 +200,7 @@ with tab_chat:
         else:
             hist_api = [{"role":m["role"],"content":m["content"]} for m in st.session_state.chat_hist[:-1]]
             with st.spinner("🤔 ..."):
-                res = chat_response(pend, hist_api, session_id=st.session_state.sid)
+                res = run_traced(chat_response, pend, hist_api, session_id=st.session_state.sid)
             st.session_state.chat_hist.append({"role":"assistant","content":res["reply"],"qc":res.get("quick_card"),"nd":res.get("needs_deep_advice"),"citations":res.get("citations",[])})
         st.rerun()
 
@@ -196,7 +215,7 @@ with tab_chat:
         else:
             hist_api = [{"role":m["role"],"content":m["content"]} for m in st.session_state.chat_hist[:-1]]
             with st.spinner("🤔 ..."):
-                res = chat_response(inp, hist_api, session_id=st.session_state.sid)
+                res = run_traced(chat_response, inp, hist_api, session_id=st.session_state.sid)
             st.session_state.chat_hist.append({"role":"assistant","content":res["reply"],"qc":res.get("quick_card"),"nd":res.get("needs_deep_advice"),"citations":res.get("citations",[])})
         st.rerun()
 
@@ -237,7 +256,7 @@ with tab_ask:
             st.warning(f"⏳ Thoda ruk jao, bahut jaldi-jaldi requests bhej rahe ho. {retry} second baad phir try karo.")
         else:
             with st.spinner("⚖️ Analyzing..."):
-                st.session_state.last_adv = route_query_v2(q.strip())
+                st.session_state.last_adv = run_traced(route_query_v2, q.strip())
             st.rerun()
 
 # ══ TAB 3: DEEP ANALYSIS ════════════════════════════════════════════════════
@@ -258,7 +277,7 @@ with tab_deep:
                 st.warning(f"⏳ Thoda ruk jao, bahut jaldi-jaldi requests bhej rahe ho. {retry} second baad phir try karo.")
             else:
                 with st.spinner("🧠 Deep analysis..."):
-                    st.session_state.last_deep = route_deep_analysis(dq.strip(), extra_context=ext)
+                    st.session_state.last_deep = run_traced(route_deep_analysis, dq.strip(), extra_context=ext)
                 st.rerun()
         else: st.warning("Please describe your situation.")
 
@@ -387,4 +406,11 @@ with tab_ops:
         st.markdown("\n".join(table))
         st.download_button("Export metrics JSON", json.dumps(report, indent=2),
                            "legal-ai-metrics.json", "application/json")
-    st.caption("Telemetry contains aggregate workflow counts and timings. It does not include questions, drafts or session identifiers.")
+    latest = st.session_state.get("latest_workflow_trace")
+    if latest:
+        with st.expander("Latest request in this session"):
+            st.code(latest["trace_id"], language=None)
+            for span in latest["spans"]:
+                operation = span["operation"].replace("_", " ").title()
+                st.write(f"{operation} · {span['outcome']} · {span['duration_ms']} ms")
+    st.caption("Metrics and request spans omit questions, drafts and session identifiers.")

@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from backend.api.routes import router
-from backend.core.telemetry import record, snapshot
+from backend.core.telemetry import record, snapshot, workflow_trace
 from backend.core.rate_limit import is_allowed, stats as rate_limit_stats
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
@@ -75,7 +75,8 @@ async def mw(request: Request, call_next):
             )
 
     t0   = time.perf_counter()
-    resp = await call_next(request)
+    with workflow_trace(rid):
+        resp = await call_next(request)
     ms   = (time.perf_counter()-t0)*1000
     resp.headers["X-Request-ID"]           = rid
     resp.headers["X-Response-Time"]        = f"{ms:.0f}ms"

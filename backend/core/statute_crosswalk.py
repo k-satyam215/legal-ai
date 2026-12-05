@@ -11,6 +11,8 @@ from functools import lru_cache
 from pathlib import Path
 from unicodedata import decimal, normalize
 
+from backend.core.security import looks_like_injection
+
 
 _DATA = Path(__file__).resolve().parent / "data" / "statute_crosswalk.jsonl"
 _REFERENCE_URLS = {
@@ -64,6 +66,8 @@ def load_crosswalk() -> list[dict]:
 
 def lookup_crosswalk(query: str, limit: int = 5) -> list[dict]:
     """Return source rows only for explicit IPC/BNS or CrPC/BNSS mapping asks."""
+    if looks_like_injection(query):
+        return []
     query = _normalize_query(query)
     refs = [(code.upper(), _norm_section(section)) for code, section in _REF_RE.findall(query)]
     codes = {code for code, _ in refs}

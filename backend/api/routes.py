@@ -7,6 +7,7 @@ from backend.v2.classifier_v2 import classify_query_v2
 from backend.v2.chat_engine import chat_response
 from backend.core.injection_scanner import scan as scan_injection
 from backend.core.telemetry import record
+from backend.core.statute_crosswalk import lookup_crosswalk
 from backend.core.security import redact_sensitive_identifiers
 from backend.services.notice_generator import generate_notice_text, generate_notice_pdf_bytes
 from backend.services.timeline_generator import generate_timeline
@@ -53,7 +54,8 @@ async def ask(request: AskRequest, req: Request):
     try:
         q = redact_sensitive_identifiers(_s(request.query))
         if not q: raise HTTPException(status_code=422, detail="Empty query")
-        _reject_if_injection(q)
+        if not lookup_crosswalk(q):
+            _reject_if_injection(q)
         return route_query_v2(q, language=request.language or "en")
     except HTTPException: raise
     except Exception:

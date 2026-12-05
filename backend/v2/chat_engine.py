@@ -44,11 +44,6 @@ def chat_response(message: str, history: list[dict],
     try:
         message = redact_sensitive_identifiers(sanitize_text(message, MAX_QUERY_CHARS))
         history = [{**turn, "content": redact_sensitive_identifiers(turn.get("content", ""))} for turn in history]
-        is_inj, score = scan_injection(message)
-        if is_inj:
-            logger.warning(f"[Chat] Blocked suspected prompt injection (score={score:.2f})")
-            return {"_outcome":"blocked","reply":"I can only help with legal questions. Please describe your legal issue in plain language.",
-                    "quick_card":None,"needs_deep_advice":False,"suggested_action":None,"detected_intent":None}
         # Known intents are labels only. They never trigger hard-coded legal
         # advice; every legal response must pass through retrieval.
         intent = _detect_intent(message)
@@ -65,6 +60,12 @@ def chat_response(message: str, history: list[dict],
                 "_outcome": "crosswalk",
                 "citations": mapped["citations"],
             }
+
+        is_inj, score = scan_injection(message)
+        if is_inj:
+            logger.warning(f"[Chat] Blocked suspected prompt injection (score={score:.2f})")
+            return {"_outcome":"blocked","reply":"I can only help with legal questions. Please describe your legal issue in plain language.",
+                    "quick_card":None,"needs_deep_advice":False,"suggested_action":None,"detected_intent":None}
 
         if LLM_PROVIDER == "retrieval":
             evidence = get_deep_analysis(message, case_type=case_type)

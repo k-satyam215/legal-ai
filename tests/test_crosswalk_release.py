@@ -33,3 +33,14 @@ def test_nested_workflows_correlate_without_leaking_arguments(caplog):
     with telemetry.workflow_trace() as independent:
         assert independent["spans"] == []
         assert independent["trace_id"] != trace["trace_id"]
+
+
+def test_deterministic_hindi_lookup_does_not_require_ml_scanner(monkeypatch):
+    from backend.v2 import chat_engine
+
+    def unavailable_scanner(text):
+        raise AssertionError("Deterministic lookup should not call an ML model")
+
+    monkeypatch.setattr(chat_engine, "scan_injection", unavailable_scanner)
+    result = chat_engine.chat_response("आईपीसी धारा ४२० का समकक्ष बीएनएस में क्या है?", [])
+    assert result["citations"][0]["section"] == "BNS 318(4) ↔ IPC 420"

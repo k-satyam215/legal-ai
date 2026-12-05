@@ -225,3 +225,16 @@ timings. The UI keeps the latest trace in the requesting session. Log events
 share the same ID across observed spans and carry operation, decision and
 duration, without request text. FastAPI groups observed spans under its
 `X-Request-ID`. Aggregate metrics remain process-local.
+
+## Guided Help
+
+Start with the **Guided Help** tab for lost or stolen phones, payment fraud,
+purchase or refund complaints, unpaid wages, or rental deposits. A short
+description can suggest topics; the user confirms the guide. Mark completed
+steps to see the next pending action and download a checklist that omits the
+description. For issues outside the curated guides, use the legal-aid route or
+source review.
+
+These are versioned preparation and official reporting steps, not case-specific
+legal conclusions. Source links and the review date are shown in the app.
+References are curated at release time and do not update automatically.

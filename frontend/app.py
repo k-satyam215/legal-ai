@@ -1,5 +1,6 @@
 """AI Legal Advisor India — Streamlit Frontend v3"""
 import json, logging, os, sys, uuid
+from datetime import date
 from html import escape
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -9,6 +10,9 @@ from backend.core.config import LLM_PROVIDER
 from backend.core.evidence import approved_source_url
 from backend.core.security import MAX_QUERY_CHARS, redact_sensitive_identifiers
 from backend.core.telemetry import record, snapshot, workflow_trace
+from backend.services.guided_help import (
+    CYBER_HELP, EMERGENCY_URL, GUIDES, SOURCE_REVIEWED, export_checklist, next_step, suggest_topics,
+)
 
 logging.basicConfig()
 logging.getLogger("backend.core.telemetry").setLevel(logging.INFO)
@@ -149,7 +153,7 @@ st.markdown(f"""
   <div class="hero-copy">
     <div class="mode-label">{mode_label}</div>
     <h1>Legal research<br>for India</h1>
-    <p>Look up sections, review cited passages, and draft notices in one workspace.</p>
+    <p>Find practical next steps, review sources, and draft notices in one workspace.</p>
   </div>
   <div class="hero-visual" aria-hidden="true"><span class="hero-orbits"></span><span class="hero-symbol">§</span></div>
 </div>
@@ -167,7 +171,65 @@ if not READY:
 if not INDEX_READY:
     st.info("Document search is temporarily unavailable. Section crosswalk, notice drafts and the checklist are still available.")
 
-tab_chat, tab_ask, tab_deep, tab_notice, tab_tl, tab_ops = st.tabs(["Chat", "Quick Analysis", "Source Review", "Notice", "Checklist", "Observability"])
+tab_help, tab_chat, tab_ask, tab_deep, tab_notice, tab_tl, tab_ops = st.tabs(
+    ["Guided Help", "Chat", "Quick Analysis", "Source Review", "Notice", "Checklist", "Observability"]
+)
+
+with tab_help:
+    st.markdown("### What happened?")
+    st.markdown(f"If anyone is in immediate danger in India, call **112**. [Emergency services]({EMERGENCY_URL})")
+    description = st.text_input(
+        "Describe the problem briefly (optional)",
+        placeholder="For example, mera phone kho gaya",
+        max_chars=500,
+        help="Use general terms only. Keep names, addresses and identifiers out of the public demo.",
+    )
+    if description.strip():
+        suggested = suggest_topics(description)
+        if suggested:
+            st.info("Possible guides: " + ", ".join(GUIDES[key].title for key in suggested))
+        else:
+            st.caption("Choose the closest topic, or select Another legal issue for help finding the right service.")
+
+    topic = st.selectbox(
+        "Choose a guide", tuple(GUIDES), index=None, format_func=lambda key: GUIDES[key].title,
+        placeholder="Select a topic",
+    )
+    if topic:
+        guide = GUIDES[topic]
+        st.markdown(f"### {guide.title}")
+        if topic == "fraud":
+            st.warning("If money moved without your permission, contact your bank now and report it promptly at 1930.")
+            st.markdown(f"[I4C financial fraud reporting instructions]({CYBER_HELP[1]})")
+        completed = set(st.multiselect(
+            "Steps you have already taken", [step.title for step in guide.steps],
+            key=f"guide_progress_{topic}",
+        ))
+        upcoming = next_step(guide, completed)
+        if upcoming:
+            st.markdown(
+                f'<div class="strategy"><strong>Next step</strong> · {h(upcoming.title)}</div>',
+                unsafe_allow_html=True,
+            )
+        else:
+            st.info("You marked every step complete. Use the official service to follow up if the issue is still open.")
+
+        for number, step in enumerate(guide.steps, 1):
+            with st.expander(f"{number}. {step.title}", expanded=step == upcoming):
+                st.write(step.detail)
+                if step.source:
+                    label, url = step.source
+                    st.markdown(f"[{label}]({url})")
+
+        with st.expander("What to keep ready"):
+            for item in guide.records:
+                st.markdown(f"- {item}")
+        st.markdown(guide.local_check)
+        st.download_button("Download checklist", export_checklist(guide, completed),
+                           f"legal-ai-{topic}-checklist.txt", "text/plain", key=f"guide_export_{topic}")
+        st.caption(f"Official references checked {SOURCE_REVIEWED:%d %B %Y}. Confirm the portal's current instructions before filing.")
+        if (date.today() - SOURCE_REVIEWED).days >= 90:
+            st.info("These references are due for review. Use the official source for current requirements.")
 
 # ══ TAB 1: CHAT ═══════════════════════════════════════════════════════════════
 with tab_chat:

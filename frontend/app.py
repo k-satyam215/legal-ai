@@ -379,7 +379,12 @@ with tab_ops:
              "Decisions": ", ".join(f"{key.replace('_', ' ')}: {value}" for key, value in sorted(row["outcomes"].items()))}
             for workflow, row in workflows.items()
         ]
-        st.dataframe(rows, hide_index=True, use_container_width=True)
+        columns = ("Workflow", "Events", "p95 (ms)", "Timed samples", "Decisions")
+        table = ["| " + " | ".join(columns) + " |", "| " + " | ".join(["---"] * len(columns)) + " |"]
+        for row in rows:
+            cells = (str(row[column]) if row[column] is not None else "—" for column in columns)
+            table.append("| " + " | ".join(cells) + " |")
+        st.markdown("\n".join(table))
         st.download_button("Export metrics JSON", json.dumps(report, indent=2),
                            "legal-ai-metrics.json", "application/json")
     st.caption("Telemetry contains aggregate workflow counts and timings. It does not include questions, drafts or session identifiers.")

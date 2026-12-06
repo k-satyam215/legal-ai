@@ -1,4 +1,5 @@
 """Assemble a case packet from user-provided notes, without inferring facts."""
+import json
 from dataclasses import replace
 
 from backend.core.evidence import approved_source_url
@@ -50,3 +51,37 @@ def case_packet(notes: dict[str, str], topic: str, completed: set[str], citation
     lines.extend(list(dict.fromkeys(links)) or ["No matching source attached."])
     lines.extend(["", export_checklist(action_guide(notes, topic), completed)])
     return "\n".join(lines)
+
+
+
+CASE_FIELDS = {"description": 500, "location": 80, "events": 1000, "records": 500, "outcome": 300}
+CASE_FILE_LIMIT = 16_384
+
+
+def save_case(notes: dict[str, str], topic: str, completed: set[str]) -> str:
+    return json.dumps({
+        "format": "legal-ai-case", "version": 1, "notes": notes, "guide": topic,
+        "completed": [step.title for step in action_guide(notes, topic).steps if step.title in completed],
+    }, ensure_ascii=False, indent=2)
+
+
+def load_case(content: bytes) -> tuple[dict[str, str], str, list[str]]:
+    if len(content) > CASE_FILE_LIMIT:
+        raise ValueError("Case file is too large.")
+    try:
+        document = json.loads(content.decode("utf-8"))
+    except (UnicodeError, ValueError, RecursionError) as exc:
+        raise ValueError("Choose a valid Legal AI JSON case file.") from exc
+    if not isinstance(document, dict) or document.get("format") != "legal-ai-case" or type(document.get("version")) is not int or document["version"] != 1:
+        raise ValueError("Unsupported case file format or version.")
+    notes = document.get("notes")
+    topic = document.get("guide")
+    completed = document.get("completed")
+    if not isinstance(notes, dict) or set(notes) != set(CASE_FIELDS) or not isinstance(topic, str) or topic not in GUIDES:
+        raise ValueError("Case fields or guide are invalid.")
+    if any(not isinstance(notes[key], str) or len(notes[key]) > limit for key, limit in CASE_FIELDS.items()):
+        raise ValueError("A case field is invalid or too long.")
+    cleaned = {key: redact_sensitive_identifiers(value.strip()) for key, value in notes.items()}
+    if not cleaned["description"] or not isinstance(completed, list) or any(not isinstance(step, str) for step in completed):
+        raise ValueError("Case description or progress is invalid.")
+    return cleaned, topic, [step.title for step in action_guide(cleaned, topic).steps if step.title in completed]

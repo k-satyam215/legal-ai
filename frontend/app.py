@@ -10,7 +10,7 @@ from backend.core.config import LLM_PROVIDER
 from backend.core.evidence import approved_source_url
 from backend.core.security import MAX_QUERY_CHARS, redact_sensitive_identifiers
 from backend.core.telemetry import record, snapshot, workflow_trace
-from backend.services.case_workspace import action_guide, case_packet
+from backend.services.case_workspace import CASE_FIELDS, action_guide, case_packet, load_case, save_case
 from backend.services.guided_help import (
     CYBER_HELP, EMERGENCY_URL, GUIDES, SOURCE_REVIEWED, export_checklist, next_step, suggest_topics,
 )
@@ -180,6 +180,30 @@ with tab_help:
     st.markdown("### What happened?")
     st.markdown(f"If anyone is in immediate danger in India, call **112**. [Emergency services]({EMERGENCY_URL})")
     st.caption("Use general details on the public demo. Keep names, addresses, ID numbers and private documents out.")
+    with st.expander("Resume a saved case"):
+        st.caption("Choose a Legal AI JSON export. Opening it replaces the current intake and checklist. Search sources again after restoring.")
+        uploaded_case = st.file_uploader("Case file", type=["json"], key="case_upload")
+
+        def restore_case():
+            try:
+                notes, guide, completed = load_case(st.session_state.case_upload.getvalue())
+            except ValueError as exc:
+                st.session_state["case_import_error"] = str(exc)
+                return
+            for key in GUIDES:
+                st.session_state.pop(f"guide_progress_{key}", None)
+            for key in CASE_FIELDS:
+                st.session_state[f"case_{key}"] = notes[key]
+            st.session_state["case_topic"] = guide
+            st.session_state["case_notes"] = notes
+            st.session_state[f"guide_progress_{guide}"] = completed
+            st.session_state.pop("case_sources", None)
+            st.session_state.pop("case_import_error", None)
+
+        st.button("Open saved case", disabled=uploaded_case is None, on_click=restore_case)
+        if st.session_state.get("case_import_error"):
+            st.error(st.session_state["case_import_error"])
+
     with st.form("case_intake"):
         description = st.text_area("Describe the problem", key="case_description", max_chars=500,
                                    placeholder="What happened? Who was involved, in general terms?")
@@ -269,6 +293,11 @@ with tab_help:
                            f"legal-ai-{topic}-checklist.txt", "text/plain", key=f"guide_export_{topic}")
         if notes:
             st.download_button(
+                "Save case file", save_case(notes, topic, completed),
+                "legal-ai-case.json", "application/json",
+                help="Contains your submitted notes and progress. Keep the file private.",
+            )
+            st.download_button(
                 "Download case summary",
                 case_packet(notes, topic, completed, st.session_state.get("case_sources", [])),
                 "legal-ai-case-summary.txt", "text/plain",
@@ -280,7 +309,7 @@ with tab_help:
 
     if notes:
         def clear_case():
-            fields = ("description", "location", "events", "records", "outcome", "topic", "notes", "sources")
+            fields = ("description", "location", "events", "records", "outcome", "topic", "notes", "sources", "upload", "import_error")
             for key in [*(f"case_{field}" for field in fields), *(f"guide_progress_{key}" for key in GUIDES)]:
                 st.session_state.pop(key, None)
 

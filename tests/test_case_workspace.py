@@ -24,3 +24,23 @@ def test_general_action_plan_adapts_to_intake():
     assert prepared.steps[0].title == "Check your timeline against the records"
     assert any(step.title == "Search for relevant sources" for step in prepared.steps)
     assert "Identify the location involved" in case_packet({}, "other", set(), [])
+
+
+def test_portable_case_round_trip_restores_notes_and_progress():
+    from backend.services.case_workspace import CASE_FIELDS, load_case, save_case
+
+    notes = dict.fromkeys(CASE_FIELDS, "")
+    notes["description"] = "मेरा फोन खो गया"
+    completed = {"Protect your number and accounts"}
+    payload = save_case(notes, "phone", completed)
+    assert load_case(payload.encode("utf-8")) == (notes, "phone", list(completed))
+
+
+def test_invalid_portable_case_files_are_rejected():
+    import pytest
+
+    from backend.services.case_workspace import CASE_FILE_LIMIT, load_case
+
+    for data in (b"x" * (CASE_FILE_LIMIT + 1), b"[]", b"{broken", b'{"format":"legal-ai-case","version":2}'):
+        with pytest.raises(ValueError):
+            load_case(data)

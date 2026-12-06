@@ -238,3 +238,15 @@ source review.
 These are versioned preparation and official reporting steps, not case-specific
 legal conclusions. Source links and the review date are shown in the app.
 References are curated at release time and do not update automatically.
+
+### Portable cases and evaluation
+
+In **Start a case**, use **Save case file** to download your intake and selected
+checklist progress. Use **Resume a saved case** to restore it in a new session.
+Case files contain the submitted notes. Keep them private. Restored cases can
+run source review again against the current corpus.
+
+Run `python -m pytest -q tests/test_case_scenarios.py` to reproduce the synthetic
+English, Hinglish and Hindi intake benchmark. It checks routing, multiple
+possible matches, and a general preparation plan for unmatched cases. This
+benchmark does not validate case-specific legal advice or remedy selection.

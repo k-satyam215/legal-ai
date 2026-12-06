@@ -12,7 +12,7 @@ pinned: false
 
 ![CI](https://github.com/k-satyam215/legal-ai/actions/workflows/ci.yml/badge.svg)
 ![Python](https://img.shields.io/badge/python-3.11-blue)
-![License](https://img.shields.io/badge/license-MIT-green)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 **Stack:** FastAPI · FAISS + BM25 hybrid retrieval · retrieval-only (hosted default), optional Groq or local Ollama/vLLM · LLM Guard · Redis (optional) · Streamlit
 

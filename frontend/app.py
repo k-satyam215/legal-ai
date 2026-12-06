@@ -10,7 +10,7 @@ from backend.core.config import LLM_PROVIDER
 from backend.core.evidence import approved_source_url
 from backend.core.security import MAX_QUERY_CHARS, redact_sensitive_identifiers
 from backend.core.telemetry import record, snapshot, workflow_trace
-from backend.services.case_workspace import case_packet
+from backend.services.case_workspace import action_guide, case_packet
 from backend.services.guided_help import (
     CYBER_HELP, EMERGENCY_URL, GUIDES, SOURCE_REVIEWED, export_checklist, next_step, suggest_topics,
 )
@@ -181,14 +181,14 @@ with tab_help:
     st.markdown(f"If anyone is in immediate danger in India, call **112**. [Emergency services]({EMERGENCY_URL})")
     st.caption("Use general details on the public demo. Keep names, addresses, ID numbers and private documents out.")
     with st.form("case_intake"):
-        description = st.text_area("Describe the problem", max_chars=500,
+        description = st.text_area("Describe the problem", key="case_description", max_chars=500,
                                    placeholder="What happened? Who was involved, in general terms?")
-        location = st.text_input("State or union territory (optional)", max_chars=80)
-        events = st.text_area("Timeline and updates (optional)", max_chars=1000,
+        location = st.text_input("State or union territory (optional)", key="case_location", max_chars=80)
+        events = st.text_area("Timeline and updates (optional)", key="case_events", max_chars=1000,
                               placeholder="One event per line. Include dates if you know them.")
-        records = st.text_area("Records available (optional)", max_chars=500,
+        records = st.text_area("Records available (optional)", key="case_records", max_chars=500,
                                placeholder="List document types, such as a receipt or written notice.")
-        outcome = st.text_input("What are you trying to resolve? (optional)", max_chars=300)
+        outcome = st.text_input("What are you trying to resolve? (optional)", key="case_outcome", max_chars=300)
         saved = st.form_submit_button("Prepare my case", type="primary")
     if saved:
         if description.strip():
@@ -206,7 +206,7 @@ with tab_help:
         if suggested:
             st.info("Possible guides: " + ", ".join(GUIDES[key].title for key in suggested))
         else:
-            st.info("No specific guide matched. Choose Another legal issue to get preparation and legal-aid steps.")
+            st.caption("Your preparation plan is ready below. You can switch to a specific guide if one fits.")
         missing = [label for key, label in (
             ("location", "Which state or union territory is involved?"),
             ("events", "What happened first, and when?"),
@@ -231,11 +231,13 @@ with tab_help:
 
     topic = st.selectbox(
         "Choose a guide", tuple(GUIDES), index=None, format_func=lambda key: GUIDES[key].title,
-        placeholder="Select a topic",
+        placeholder="Select a topic", key="case_topic",
     )
+    if notes and not topic:
+        topic = "other"
     if topic:
-        guide = GUIDES[topic]
-        st.markdown(f"### {guide.title}")
+        guide = action_guide(notes or {}, topic) if notes else GUIDES[topic]
+        st.markdown("### Your preparation plan" if topic == "other" and notes else f"### {guide.title}")
         if topic == "fraud":
             st.warning("If money moved without your permission, contact your bank now and report it promptly at 1930.")
             st.markdown(f"[I4C financial fraud reporting instructions]({CYBER_HELP[1]})")
@@ -275,6 +277,15 @@ with tab_help:
         st.caption(f"Official references checked {SOURCE_REVIEWED:%d %B %Y}. Confirm the portal's current instructions before filing.")
         if (date.today() - SOURCE_REVIEWED).days >= 90:
             st.info("These references are due for review. Use the official source for current requirements.")
+
+    if notes:
+        def clear_case():
+            fields = ("description", "location", "events", "records", "outcome", "topic", "notes", "sources")
+            for key in [*(f"case_{field}" for field in fields), *(f"guide_progress_{key}" for key in GUIDES)]:
+                st.session_state.pop(key, None)
+
+        st.button("Clear case", on_click=clear_case)
+
 
 # ══ TAB 1: CHAT ═══════════════════════════════════════════════════════════════
 with tab_chat:

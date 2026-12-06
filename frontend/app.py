@@ -10,6 +10,7 @@ from backend.core.config import LLM_PROVIDER
 from backend.core.evidence import approved_source_url
 from backend.core.security import MAX_QUERY_CHARS, redact_sensitive_identifiers
 from backend.core.telemetry import record, snapshot, workflow_trace
+from backend.services.case_workspace import case_packet
 from backend.services.guided_help import (
     CYBER_HELP, EMERGENCY_URL, GUIDES, SOURCE_REVIEWED, export_checklist, next_step, suggest_topics,
 )
@@ -172,24 +173,61 @@ if not INDEX_READY:
     st.info("Document search is temporarily unavailable. Section crosswalk, notice drafts and the checklist are still available.")
 
 tab_help, tab_chat, tab_ask, tab_deep, tab_notice, tab_tl, tab_ops = st.tabs(
-    ["Guided Help", "Chat", "Quick Analysis", "Source Review", "Notice", "Checklist", "Observability"]
+    ["Start a case", "Chat", "Quick Analysis", "Source Review", "Notice", "Checklist", "Observability"]
 )
 
 with tab_help:
     st.markdown("### What happened?")
     st.markdown(f"If anyone is in immediate danger in India, call **112**. [Emergency services]({EMERGENCY_URL})")
-    description = st.text_input(
-        "Describe the problem briefly (optional)",
-        placeholder="For example, mera phone kho gaya",
-        max_chars=500,
-        help="Use general terms only. Keep names, addresses and identifiers out of the public demo.",
-    )
-    if description.strip():
-        suggested = suggest_topics(description)
+    st.caption("Use general details on the public demo. Keep names, addresses, ID numbers and private documents out.")
+    with st.form("case_intake"):
+        description = st.text_area("Describe the problem", max_chars=500,
+                                   placeholder="What happened? Who was involved, in general terms?")
+        location = st.text_input("State or union territory (optional)", max_chars=80)
+        events = st.text_area("Timeline and updates (optional)", max_chars=1000,
+                              placeholder="One event per line. Include dates if you know them.")
+        records = st.text_area("Records available (optional)", max_chars=500,
+                               placeholder="List document types, such as a receipt or written notice.")
+        outcome = st.text_input("What are you trying to resolve? (optional)", max_chars=300)
+        saved = st.form_submit_button("Prepare my case", type="primary")
+    if saved:
+        if description.strip():
+            st.session_state["case_notes"] = {
+                key: redact_sensitive_identifiers(value.strip())
+                for key, value in {"description": description, "location": location,
+                                   "events": events, "records": records, "outcome": outcome}.items()
+            }
+            st.session_state.pop("case_sources", None)
+        else:
+            st.warning("Describe what happened to prepare a case.")
+    notes = st.session_state.get("case_notes")
+    if notes:
+        suggested = suggest_topics(notes["description"])
         if suggested:
             st.info("Possible guides: " + ", ".join(GUIDES[key].title for key in suggested))
         else:
-            st.caption("Choose the closest topic, or select Another legal issue for help finding the right service.")
+            st.info("No specific guide matched. Choose Another legal issue to get preparation and legal-aid steps.")
+        missing = [label for key, label in (
+            ("location", "Which state or union territory is involved?"),
+            ("events", "What happened first, and when?"),
+            ("records", "What records or notices do you already have?"),
+            ("outcome", "What outcome are you seeking?"),
+        ) if not notes[key]]
+        if missing:
+            with st.expander("Details to confirm"):
+                for question in missing:
+                    st.write(question)
+        if st.button("Search for relevant sources"):
+            allowed, retry = _rate_guard()
+            if allowed:
+                from backend.v2.legal_advisor_v2 import get_deep_analysis
+                with st.spinner("Reviewing candidate sources…"):
+                    result = run_traced(get_deep_analysis, notes["description"], extra_context=notes["location"])
+                st.session_state["case_sources"] = result.get("citations", [])
+            else:
+                st.warning(f"Please retry in {retry} seconds.")
+        if "case_sources" in st.session_state:
+            render_citations(st.session_state["case_sources"])
 
     topic = st.selectbox(
         "Choose a guide", tuple(GUIDES), index=None, format_func=lambda key: GUIDES[key].title,
@@ -227,6 +265,13 @@ with tab_help:
         st.markdown(guide.local_check)
         st.download_button("Download checklist", export_checklist(guide, completed),
                            f"legal-ai-{topic}-checklist.txt", "text/plain", key=f"guide_export_{topic}")
+        if notes:
+            st.download_button(
+                "Download case summary",
+                case_packet(notes, topic, completed, st.session_state.get("case_sources", [])),
+                "legal-ai-case-summary.txt", "text/plain",
+                help="Includes your submitted notes. Review before sharing.",
+            )
         st.caption(f"Official references checked {SOURCE_REVIEWED:%d %B %Y}. Confirm the portal's current instructions before filing.")
         if (date.today() - SOURCE_REVIEWED).days >= 90:
             st.info("These references are due for review. Use the official source for current requirements.")
